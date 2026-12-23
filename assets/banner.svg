@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 480" role="img" aria-labelledby="vaultix-banner-title vaultix-banner-desc" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <title id="vaultix-banner-title">Vaultix — Tus secretos, todas tus formas.</title>
+  <desc id="vaultix-banner-desc">Banner oscuro con el logo de Vaultix, el lema y una vista de la bóveda con tarjetas, passkeys y certificados.</desc>
+  <defs>
+    <linearGradient id="vaultix-banner-logo-bg" x1="64" y1="48" x2="448" y2="464" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <linearGradient id="vaultix-banner-logo-sheen" x1="128" y1="72" x2="384" y2="440" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity=".28"/>
+      <stop offset=".55" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="vaultix-banner-glow-a" cx="50%" cy="50%" r="50%">
+      <stop stop-color="#6366F1" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#6366F1" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="vaultix-banner-glow-b" cx="50%" cy="50%" r="50%">
+      <stop stop-color="#0D9488" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#0D9488" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="vaultix-banner-card" x1="900" y1="92" x2="1100" y2="392" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#111C33"/>
+      <stop offset="1" stop-color="#0B1324"/>
+    </linearGradient>
+    <pattern id="vaultix-banner-grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" fill="none" stroke="#FFFFFF" stroke-opacity=".045" stroke-width="1"/>
+    </pattern>
+    <filter id="vaultix-banner-shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="#020617" flood-opacity=".55"/>
+    </filter>
+  </defs>
+
+  <rect width="1280" height="480" fill="#0B1120"/>
+  <circle cx="140" cy="40" r="440" fill="url(#vaultix-banner-glow-a)"/>
+  <circle cx="1180" cy="420" r="360" fill="url(#vaultix-banner-glow-b)"/>
+  <rect width="1280" height="480" fill="url(#vaultix-banner-grid)"/>
+
+  <g transform="translate(80 82) scale(0.21875)">
+    <rect x="36" y="36" width="440" height="440" rx="112" fill="url(#vaultix-banner-logo-bg)" filter="url(#vaultix-banner-shadow)"/>
+    <rect x="36" y="36" width="440" height="440" rx="112" fill="url(#vaultix-banner-logo-sheen)"/>
+    <path d="M256 108 392 158v98c0 82-54 136-136 162-82-26-136-80-136-162v-98l136-50Z" fill="#FFFFFF" fill-opacity=".1" stroke="#FFFFFF" stroke-width="26" stroke-linejoin="round"/>
+    <path d="m198 202 58 108 58-108" fill="none" stroke="#FFFFFF" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <text x="220" y="158" fill="#F8FAFC" font-size="78" font-weight="800" letter-spacing="-3">Vaultix</text>
+  <text x="224" y="212" fill="#C7D2FE" font-size="30" font-weight="600" letter-spacing="-0.5">Tus secretos, todas tus formas.</text>
+  <text x="224" y="256" fill="#94A3B8" font-size="17" font-weight="400">Gestor de secretos local-first para tarjetas, certificados, passkeys y más.</text>
+  <text x="224" y="284" fill="#94A3B8" font-size="17" font-weight="400">Compatible con KDBX 4.1 · Desktop · Sync sin conflictos.</text>
+
+  <g font-size="14" font-weight="600" fill="#C7D2FE">
+    <rect x="224" y="330" width="108" height="34" rx="17" fill="#6366F1" fill-opacity=".16" stroke="#818CF8" stroke-opacity=".35"/>
+    <text x="278" y="352" text-anchor="middle">KDBX 4.1</text>
+    <rect x="344" y="330" width="112" height="34" rx="17" fill="#6366F1" fill-opacity=".16" stroke="#818CF8" stroke-opacity=".35"/>
+    <text x="400" y="352" text-anchor="middle">Passkeys</text>
+    <rect x="468" y="330" width="104" height="34" rx="17" fill="#6366F1" fill-opacity=".16" stroke="#818CF8" stroke-opacity=".35"/>
+    <text x="520" y="352" text-anchor="middle">YubiKey</text>
+    <rect x="584" y="330" width="104" height="34" rx="17" fill="#6366F1" fill-opacity=".16" stroke="#818CF8" stroke-opacity=".35"/>
+    <text x="636" y="352" text-anchor="middle">SSH / API</text>
+    <rect x="700" y="330" width="88" height="34" rx="17" fill="#6366F1" fill-opacity=".16" stroke="#818CF8" stroke-opacity=".35"/>
+    <text x="744" y="352" text-anchor="middle">Sync</text>
+  </g>
+
+  <g filter="url(#vaultix-banner-shadow)" transform="rotate(4 1040 240)">
+    <rect x="884" y="74" width="320" height="308" rx="24" fill="#1E293B" fill-opacity=".55" stroke="#334155" stroke-opacity=".6"/>
+  </g>
+
+  <g filter="url(#vaultix-banner-shadow)">
+    <rect x="832" y="92" width="356" height="300" rx="24" fill="url(#vaultix-banner-card)" stroke="#334155" stroke-width="1.5"/>
+    <circle cx="858" cy="128" r="5" fill="#818CF8"/>
+    <text x="872" y="133" fill="#E2E8F0" font-size="14.5" font-weight="600">Bóveda personal</text>
+    <rect x="1134" y="119" width="30" height="18" rx="9" fill="#6366F1" fill-opacity=".22" stroke="#818CF8" stroke-opacity=".35"/>
+    <circle cx="1158" cy="128" r="3" fill="#A5B4FC"/>
+
+    <rect x="860" y="150" width="300" height="28" rx="9" fill="#1E293B" stroke="#334155" stroke-opacity=".7"/>
+    <circle cx="876" cy="164" r="4" fill="none" stroke="#94A3B8" stroke-width="1.4"/>
+    <path d="m879 167 3 3" stroke="#94A3B8" stroke-width="1.4" stroke-linecap="round"/>
+    <rect x="892" y="161" width="104" height="6" rx="3" fill="#475569"/>
+
+    <g>
+      <rect x="860" y="190" width="300" height="50" rx="12" fill="#1E293B" stroke="#334155" stroke-opacity=".75"/>
+      <rect x="870" y="199" width="32" height="32" rx="9" fill="#6366F1" fill-opacity=".2"/>
+      <rect x="878" y="207" width="16" height="12" rx="2.5" fill="none" stroke="#A5B4FC" stroke-width="1.6"/>
+      <path d="M878 212h16" stroke="#A5B4FC" stroke-width="1.6"/>
+      <text x="914" y="213" fill="#F1F5F9" font-size="13" font-weight="600">Tarjeta corporativa</text>
+      <text x="914" y="229" fill="#94A3B8" font-size="11">•••• •••• •••• 4821</text>
+      <circle cx="1140" cy="215" r="9" fill="#6366F1" fill-opacity=".18"/>
+      <path d="m1136 215 3 3 5-6" fill="none" stroke="#A5B4FC" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <g>
+      <rect x="860" y="248" width="300" height="50" rx="12" fill="#1E293B" stroke="#334155" stroke-opacity=".75"/>
+      <rect x="870" y="257" width="32" height="32" rx="9" fill="#8B5CF6" fill-opacity=".2"/>
+      <circle cx="886" cy="273" r="4" fill="none" stroke="#C4B5FD" stroke-width="1.6"/>
+      <path d="M890 273h7m-3 0v3" stroke="#C4B5FD" stroke-width="1.6" stroke-linecap="round"/>
+      <text x="914" y="271" fill="#F1F5F9" font-size="13" font-weight="600">Passkey · GitHub</text>
+      <text x="914" y="287" fill="#94A3B8" font-size="11">residente · PRF</text>
+      <circle cx="1140" cy="273" r="9" fill="#8B5CF6" fill-opacity=".2"/>
+      <circle cx="1140" cy="273" r="3" fill="#C4B5FD"/>
+    </g>
+
+    <g>
+      <rect x="860" y="306" width="300" height="50" rx="12" fill="#1E293B" stroke="#334155" stroke-opacity=".75"/>
+      <rect x="870" y="315" width="32" height="32" rx="9" fill="#0D9488" fill-opacity=".2"/>
+      <path d="M880 323h12v12l-6 4-6-4v-12Z" fill="none" stroke="#5EEAD4" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="m883 330 2.5 2.5 4-5" fill="none" stroke="#5EEAD4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="914" y="329" fill="#F1F5F9" font-size="13" font-weight="600">Certificado TLS</text>
+      <text x="914" y="345" fill="#94A3B8" font-size="11">vence en 42 días</text>
+      <circle cx="1140" cy="331" r="9" fill="#0D9488" fill-opacity=".22"/>
+      <circle cx="1140" cy="331" r="3" fill="#5EEAD4"/>
+    </g>
+  </g>
+
+  <g filter="url(#vaultix-banner-shadow)">
+    <rect x="1078" y="48" width="142" height="38" rx="19" fill="#312E81" stroke="#818CF8" stroke-opacity=".7"/>
+    <circle cx="1100" cy="67" r="4" fill="#C7D2FE"/>
+    <text x="1114" y="72" fill="#E0E7FF" font-size="13" font-weight="600">Passkey lista</text>
+  </g>
+
+  <g filter="url(#vaultix-banner-shadow)">
+    <rect x="1030" y="406" width="154" height="36" rx="18" fill="#134E4A" stroke="#2DD4BF" stroke-opacity=".65"/>
+    <circle cx="1052" cy="424" r="4" fill="#99F6E4"/>
+    <text x="1066" y="429" fill="#CCFBF1" font-size="12.5" font-weight="600">YubiKey conectada</text>
+  </g>
+</svg>
