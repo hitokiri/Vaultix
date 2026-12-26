@@ -86,15 +86,19 @@ Notas de cierre:
 - Criterio: matriz de errores probada; mensajes claros en la UI.
 - Hecho: `MasterKey::from_hex_keyfile` + `decode_hex_keyfile` (valida UTF-8, largo par, dígitos hex); `KeyfileNotFound` cuando el archivo no existe; nuevas variantes `InvalidKeyfile` y `CorruptedFile { path, source }` en `CoreError`; `from_open_error` ahora recibe el `path` y clasifica el error real de apertura. Comandos `vault_open`/`vault_create` aceptan `keyfile_format` (`"raw"` | `"hex"`); selector Binario/Hexadecimal en la UI de desbloqueo. Tests: `crates/vaultix-core/tests/error_matrix.rs` (6 casos: hex válido/inválido, keyfile ausente, round-trip con hex, archivo basura/truncado → `CorruptedFile`).
 
-### M4 — CRUD de entradas sobre el modelo dinámico
-- `entries_*` / `entry_*`: alta, baja, edición y borrado con mapeo completo a plantillas, campos protegidos, `KPEX_PASSKEY_*`, tags y custom data binarios.
-- Criterio: editar una entrada en Vaultix y verla correcta en KeePassXC/KeePassDX 4.2+; passkeys visibles en ambos.
+### M4 — CRUD de entradas sobre el modelo dinámico ✅ (completado)
+- `entries_*` / `entry_*`: alta, baja, edición y borrado con mapeo completo a plantillas, campos protegidos, `KPEX_PASSKEY_*` y tags.
+- Criterio: editar una entrada en Vaultix y verla correcta en KeePassXC/KeePassDX 4.2+; passkeys visibles en ambos. (Verificación manual pendiente en la matriz de interop; el crate no permite custom data binario en Fase 1, ver lecciones.)
 
-### M5 — Migración final, empaquetado y verificación de interop
-- Eliminar el camino mock de la app real (queda solo para tests).
-- Empaquetado con Tauri bundler: AppImage (Linux), MSI/EXE (Windows), DMG (macOS). Desarrollo se sigue haciendo con `tauri dev`.
-- Matriz de verificación manual documentada: vault creado/abierto/editado por Vaultix ↔ KeePassXC ↔ KeePassDX.
-- Actualizar README (estado "Fase 1") y este documento con lo aprendido.
+### M5 — Migración final, empaquetado y verificación de interop (en curso)
+- [ ] Eliminar el camino mock de la app real (queda solo para tests). Decisión pendiente: las etiquetas de campos personalizados se guardan slugificadas como clave (`telefono-de-respaldo`) y se regeneran al leer; evaluar usar la etiqueta legible como clave para mejor interop.
+- [x] Empaquetado con Tauri bundler: configuración de bundle completada (categoría, descripciones, copyright) y `bundle.targets` restringido a formatos con soporte de auto-update. Artefacto Linux verificado: `Vaultix_0.1.0_amd64.AppImage` (81 MiB) con `npx tauri build` desde `apps/desktop` (el `target/` vive en la raíz del workspace). Desarrollo se sigue haciendo con `tauri dev`.
+- [x] Decisión de formato para auto-update: `bundle.targets: ["appimage", "msi", "nsis", "app", "dmg"]` en `tauri.conf.json` — solo formatos compatibles con el updater (el bundler filtra por plataforma los targets no aplicables, ver `Settings::package_types()` en tauri-bundler: la lista explícita se filtra por los tipos nativos del OS). `deb`/`rpm`/`pacman` excluidos: las instalaciones gestionadas por dpkg/rpm/pacman quedan fuera del updater y crearían dos caminos de instalación que pelean. En Linux el updater reutiliza el AppImage (`createUpdaterArtifacts` + firma); en macOS el `tar.gz` del bundle; en Windows MSI/NSIS.
+- [x] AppImage verificado en Ubuntu 24.04.5 LTS: el build por defecto genera un único bundle (AppImage, 80.96 MiB); smoke test de 12s sin errores (monta vía FUSE y arranca). Compatibilidad: glibc 2.39 como baseline (24.04 → funciona en 24.04 en adelante) y dependencias de host `libwebkit2gtk-4.1-0` + `libfuse2t64` (o `--appimage-extract-and-run` si falta fuse).
+- [x] Matriz de verificación manual documentada: `docs/INTEROP-MATRIZ.md` ( Vaultix ↔ KeePassXC ↔ KeePassDX).
+- [x] Actualizar README (estado "Fase 1") y este documento con lo aprendido.
+- [ ] Ejecutar la matriz de interop manualmente (requiere KeePassXC/KeePassDX en la máquina del usuario).
+- [ ] Medición de bóvedas grandes en memoria (opcional, optimizar solo si hace falta).
 
 ## 6. Riesgos y mitigaciones
 
@@ -116,3 +120,12 @@ Notas de cierre:
 2. **Archivos recientes sí:** el login muestra el último vault abierto y una lista de recientes (JSON simple en el dir de datos de la app).
 3. **Empaquetado al cierre de Fase 1:** desarrollo con `tauri dev`; release con Tauri bundler → AppImage (Linux), MSI/EXE (Windows), DMG (macOS).
 4. **Versión móvil en planeación:** la app para Android/iOS no forma parte de la Fase 1; se evaluará en una fase posterior (posible base: Tauri 2 móvil o app nativa que consuma el mismo core Rust). Mientras tanto, el QR `WIFI:` de la plantilla Wi-Fi ya cubre el aprovisionamiento de teléfonos.
+
+## 9. Lecciones aprendidas (M1–M5)
+
+- **Custom data del crate `keepass` 0.18.9 es ambiguo:** el `Deserialize` de `CustomDataValue` intenta decodificar todo valor como base64; cadenas cortas válidas (`"true"`, `"wifi"`) se releen como binario y se pierden. Por eso los marcadores `vaultix.*` se guardan como campos comunes y se filtran de la salida RPC. En KeePassXC se ven como campos personalizados extra (inofensivos).
+- **Custom data binario / adjuntos fuera de alcance:** los `fields` del crate son `Value<String>`; el soporte binario real requiere attachments (función aparte de Fase 1).
+- **Etiquetas de campos personalizados:** Vaultix slugifica la etiqueta como clave y regenera la etiqueta al leer (`humanizeKey`); en KeePassXC se ve la clave. Limitación conocida documentada en M5 y en `docs/INTEROP-MATRIZ.md`.
+- **Borrow checker con `GroupMut`/`EntryMut`:** los mutadores intermedios del crate obligan a binding explícitos (`let mut root = db.root_mut();`) para evitar errores E0716 al reutilizar la base después.
+- **Los comandos Tauri deben auto-guardar:** cada mutación (`entry_create/update/delete`, cierre) persiste con `vault.save()`; el frontend reemplaza su estado con la respuesta RPC (fuente autoritativa de id/updatedAt).
+- **Los tests UI en jsdom dependen del camino mock:** al eliminar el mock de la app real (M5), los tests deben mockear `./lib/tauri` con fixtures RPC; las etiquetas de campos personalizados se regeneran desde la clave, así que las aserciones deben usar claves legibles o etiquetas humanizadas.

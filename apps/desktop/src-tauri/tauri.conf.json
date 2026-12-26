@@ -26,6 +26,11 @@
   },
   "bundle": {
     "active": true,
+    "category": "DeveloperTool",
+    "shortDescription": "Gestor de secretos local-first compatible con KDBX 4.1",
+    "longDescription": "Vaultix es un gestor de secretos local-first que usa KDBX 4.1 como formato de almacenamiento y una interfaz dinámica basada en plantillas para credenciales modernas (passkeys, tarjetas, certificados, claves SSH y API keys).",
+    "copyright": "Copyright © 2026 Vaultix contributors",
+    "targets": ["appimage", "msi", "nsis", "app", "dmg"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

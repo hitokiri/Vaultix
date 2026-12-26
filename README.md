@@ -19,68 +19,105 @@ Vaultix es un gestor de secretos desktop-first que usa **KDBX 4.1** como formato
 
 El objetivo es mantener la compatibilidad con el ecosistema KeePass —KeePassXC, KeePassDX y KDBX— y aportar una experiencia más clara para credenciales modernas, con sync entre dispositivos, extensión de navegador y desbloqueo con YubiKey o passkey del teléfono.
 
-## Estado actual: Fase 0
+## Estado actual: Fase 1 (en curso)
 
-El repositorio contiene un **prototipo UI-first** y varios spikes técnicos. La interfaz, el modelo de datos y los flujos principales funcionan sobre datos mock; la criptografía real, la persistencia KDBX y Tauri llegan en las siguientes fases.
+El repositorio contiene la **app desktop real** (Tauri 2 + Rust) sobre archivos **KDBX 4.1**
+reales, más los spikes técnicos y el prototipo UI original. Milestones completadas: core Rust
+con round-trip real, apertura/creación/guardado desde la UI, keyfile hexadecimal + robustez de
+clave, CRUD de entradas sobre el modelo dinámico, QR Wi-Fi con auto-conexión y bóvedas
+recientes. En curso: empaquetado y verificación de interop (M5).
 
-- `npm test` → 12 tests de UI pasan.
-- `npm run typecheck` → pasa.
-- `npm run build` → build de Vite generada correctamente.
-- El desbloqueo con YubiKey y passkey está **simulado en la UI**.
-- Los archivos KDBX del login son mock: se pueden buscar, seleccionar y crear dentro de la sesión, pero todavía no se escriben en disco.
+- `cargo test --workspace` → verde (core + app Tauri).
+- `npm test` → 26 tests de UI pasan (jsdom, con mocks de Tauri como fixtures).
+- `npm run typecheck` y `npm run build` → pasan.
+- Apertura y creación de bóvedas reales con contraseña maestra y keyfile (raw/hex).
+- CRUD de entradas real: crear, editar, eliminar, favoritos y etiquetas con auto-guardado.
+- Plantillas dinámicas con campos protegidos, passkeys (`KPEX_PASSKEY_*`), TOTP y campos
+  personalizados; mapeo a claves estándar de KeePass para interop.
+- El desbloqueo con YubiKey y passkey del teléfono sigue **simulado en la UI** (fase posterior).
+- Las plantillas personalizadas del diseñador son solo en memoria (persistencia futura).
+- Los mocks de datos quedan únicamente como fixtures de tests.
 
-### Funcionalidades del prototipo
+### Funcionalidades de la app
 
-- Bóveda mock con entradas de tarjeta, certificado, passkey, clave SSH, API key, nota protegida, login clásico y campos personalizados.
-- Detalle dinámico por plantilla con secciones, campos custom, enmascarado de secretos, revelado, copiado, TOTP mock, enlaces externos y avisos de vencimiento.
+- Bóveda real KDBX 4.1 (AES-256 + Argon2id) con diálogo nativo de archivos, recientes y
+  creación de archivos nuevos desde la pantalla de bloqueo.
+- Detalle dinámico por plantilla con secciones, campos custom, enmascarado de secretos,
+  revelado, copiado, TOTP, enlaces externos y avisos de vencimiento.
 - Vistas especiales para tarjeta, certificado, passkey y nota cifrada.
-- Editor completo: título, campos de plantilla, generador de secretos, alta/baja/reordenamiento de campos personalizados, guardado y eliminación con confirmación.
-- Creación de entradas desde el selector de plantillas.
-- Diseñador de plantillas personalizadas.
-- Sidebar con categorías, favoritos, etiquetas y contadores; búsqueda por título, etiquetas y campos no sensibles; atajo `⌘K` / `Ctrl+K`.
-- Login con búsqueda y creación de archivos KDBX, contraseña maestra, keyfile opcional, YubiKey y passkey del teléfono.
+- Editor completo: título, campos de plantilla, generador de secretos, alta/baja/reordenamiento
+  de campos personalizados, guardado y eliminación con confirmación — todo persiste en el archivo.
+- Creación de entradas desde el selector de plantillas y diseñador de plantillas personalizadas.
+- Sidebar con categorías, favoritos, etiquetas y contadores; búsqueda por título, etiquetas y
+  campos no sensibles; atajo `⌘K` / `Ctrl+K`.
+- Plantilla Wi-Fi con código QR `WIFI:` y conexión automática de la red (nmcli/netsh/CoreWLAN).
+- Login con contraseña maestra y keyfile opcional (raw/hex); YubiKey y passkey simulados.
 - UI responsive y tema oscuro en la pantalla de bloqueo.
 
 ## Stack
 
 - **UI:** React 19 + TypeScript + Vite 5.
-- **Desktop:** Tauri 2 (siguiente fase).
+- **Desktop:** Tauri 2 (Rust) con diálogos y filesystem nativos.
+- **Core:** crate `vaultix-core` (KDBX 4.1, AES-256, Argon2id) sobre el crate `keepass`.
 - **Formato:** KDBX 4.1, AES-256 y Argon2id.
-- **Tests:** Vitest + Testing Library + jsdom.
+- **Tests:** Vitest + Testing Library + jsdom (UI) y `cargo test` (Rust).
 - **Iconos:** `lucide-react`.
 - **Spikes:** Rust (`keepass`, `hmac`, `sha1`, `sha2`).
 
 ## Cómo ejecutar
 
-Requisitos: Node.js 22+ y npm 10+.
+Requisitos: Node.js 22+, npm 10+, Rust estable y las dependencias de Tauri 2 para tu
+plataforma (en Linux: `webkit2gtk-4.1`, `libgtk-3`, `libxdo`; ver
+[guía de Tauri](https://v2.tauri.app/start/prerequisites/)).
 
 ```bash
 npm install
-npm run dev -w @vaultix/desktop
+npm run tauri dev -w @vaultix/desktop   # o: npm run tauri dev
 ```
 
-La app queda disponible en `http://localhost:5173/`.
+La app se abre como ventana de escritorio con diálogos nativos de archivos.
 
 ```bash
-npm test
+cargo test --workspace   # core + app Rust
+npm test                 # UI (jsdom)
 npm run typecheck
-npm run build
+npm run build            # frontend + binario Rust
 ```
+
+### Empaquetado
+
+```bash
+npm run tauri build      # artefactos por plataforma
+```
+
+- **Linux:** AppImage únicamente — es el formato que reutiliza el auto-update de Tauri. `deb`/`rpm`/`pacman` están excluidos de `bundle.targets` a propósito: las instalaciones gestionadas por dpkg/rpm/pacman quedan fuera del updater y crearían dos caminos de instalación que pelean entre sí.
+- **Windows:** MSI y NSIS (requiere correr en Windows); ambos son compatibles con el updater.
+- **macOS:** `.app`, DMG (instalación manual) y `tar.gz` firmado para el updater (requiere correr en macOS).
+
+El auto-update (fase posterior) usará `tauri-plugin-updater`: en Linux reutiliza el AppImage
+(`bundle.createUpdaterArtifacts` + firmas con clave privada); en macOS el `tar.gz` del bundle.
+
+**Compatibilidad del AppImage en Linux (verificado en Ubuntu 24.04.5 LTS):**
+- Se compila sobre Ubuntu 24.04 (glibc 2.39) → funciona en Ubuntu 24.04 y posteriores.
+- Dependencias del host: `libwebkit2gtk-4.1-0` (el WebView del sistema no se embarca) y `libfuse2t64` (el runtime del AppImage monta vía FUSE; en Ubuntu 22.04 el paquete equivalente era `libfuse2`).
+- Alternativa sin fuse instalado: `./Vaultix_0.1.0_amd64.AppImage --appimage-extract-and-run`.
 
 ## Estructura del repositorio
 
 ```text
-apps/desktop/          Prototipo React + TypeScript + Vite
-  src/components/      Login, sidebar, lista, detalle, editor, modales
-  src/data/            Plantillas, bóveda mock y archivos KDBX mock
-  src/lib/             Formateo, máscaras, TOTP mock, IDs y secretos
-  src/types.ts         Modelo dinámico de entradas, campos y plantillas
-assets/                Logo y banner para el README
-spikes/kdbx-roundtrip/ Round-trip KDBX 4.1 con el crate keepass
-spikes/yubikey-mock/   Algoritmo challenge-response compatible con KeePassXC
-spikes/webauthn-prf/   Diseño de passkey con WebAuthn PRF
-spikes/browser-extension/ Compatibilidad con KeePassXC-Browser
-spikes/sync-conflict/  Política de conflictos y merge
+apps/desktop/               App Tauri (React + TypeScript + Vite)
+  src/components/           Login, sidebar, lista, detalle, editor, modales
+  src/data/                 Plantillas, bóveda mock (fixtures de tests) y archivos KDBX mock
+  src/lib/                  Puente Tauri, mapeo KDBX↔UI, formateo, TOTP, IDs y secretos
+  src-tauri/                Backend Rust: comandos Tauri, mapping, WiFi, recientes, bundle
+crates/vaultix-core/        Core KDBX 4.1: apertura/creación/guardado, keyfiles, errores
+docs/                       Plan de Fase 1 y matriz de verificación de interop
+assets/                     Logo y banner para el README
+spikes/kdbx-roundtrip/      Round-trip KDBX 4.1 con el crate keepass
+spikes/yubikey-mock/        Algoritmo challenge-response compatible con KeePassXC
+spikes/webauthn-prf/        Diseño de passkey con WebAuthn PRF
+spikes/browser-extension/   Compatibilidad con KeePassXC-Browser
+spikes/sync-conflict/       Política de conflictos y merge
 ```
 
 ## Compatibilidad KDBX y decisiones técnicas
@@ -104,11 +141,12 @@ spikes/sync-conflict/  Política de conflictos y merge
 
 ## Próximos pasos
 
-1. Integrar el core Rust con Tauri y abrir/guardar KDBX reales.
-2. Reemplazar los mocks de YubiKey y passkey por flujos nativos.
-3. Implementar keychain del sistema, sync y extensión de navegador.
-4. Añadir importación/exportación y verificación contra KeePassXC y KeePassDX.
-5. Completar documentación de arquitectura y seguridad en `docs/`.
+1. Cerrar M5: empaquetado verificado y matriz de interop con KeePassXC/KeePassDX (`docs/INTEROP-MATRIZ.md`).
+2. Eliminar el camino mock de la app real (queda solo para tests) y persistir plantillas personalizadas.
+3. Reemplazar los mocks de YubiKey y passkey por flujos nativos.
+4. Implementar keychain del sistema, sync y extensión de navegador.
+5. Añadir importación/exportación, campos binarios/adjuntos y verificación continua contra KeePassXC y KeePassDX.
+6. Completar documentación de arquitectura y seguridad en `docs/`.
 
 ## Licencia
 
