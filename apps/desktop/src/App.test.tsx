@@ -468,6 +468,19 @@ describe("Vaultix desktop (Tauri real)", () => {
     expect(await screen.findByRole("button", { name: "Editar" })).toBeInTheDocument();
   });
 
+  it("cambia la plantilla en vivo al agregar un campo personalizado característico", async () => {
+    await unlockVault();
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Agregar campo" }));
+    fireEvent.change(screen.getByLabelText("Nombre del campo"), { target: { value: "SSID" } });
+    const addButtons = screen.getAllByRole("button", { name: "Agregar campo" });
+    fireEvent.click(addButtons[addButtons.length - 1]);
+
+    expect(screen.getByLabelText("Plantilla")).toHaveValue("wifi");
+    expect(screen.getByLabelText("SSID")).toBeInTheDocument();
+  });
+
   it("falls back to the manual download page when the update fails", async () => {
     vi.mocked(checkForUpdate).mockResolvedValue(fakeUpdate() as unknown as Update);
     vi.mocked(installUpdate).mockRejectedValueOnce(new Error("Sin conexión"));

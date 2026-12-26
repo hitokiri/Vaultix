@@ -110,6 +110,20 @@ describe("mapRpcEntry", () => {
     );
   });
 
+  it("re-infiere la plantilla cuando un registro existente trae campos característicos ajenos", () => {
+    const entry = mapRpcEntry(
+      rpcEntry({
+        templateId: "login",
+        fields: [field("UserName", "ana"), field("SSID", "MiRed"), field("BSSID", "00:11:22")],
+      }),
+    );
+
+    expect(entry.templateId).toBe("wifi");
+    expect(entry.fields.ssid).toBe("MiRed");
+    expect(entry.fields.bssid).toBe("00:11:22");
+    expect(entry.extraFields.map((field) => field.key)).toEqual(["username"]);
+  });
+
   it("clasifica como personalizados los campos que la plantilla no conoce", () => {
     const entry = mapRpcEntry(
       rpcEntry({

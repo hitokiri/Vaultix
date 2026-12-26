@@ -69,6 +69,14 @@
   background: rgba(13, 18, 33, 0.9);
 }
 
+[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: #33405e;
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  background: #3d4a6b;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -360,7 +368,7 @@ a {
 }
 
 .search-box:focus-within {
-  background: white;
+  background: var(--surface);
   border-color: var(--accent-border);
   box-shadow: 0 0 0 3px var(--accent-ring);
 }
@@ -387,7 +395,7 @@ a {
   padding: 2px 6px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: white;
+  background: var(--surface);
   color: var(--muted-2);
   font-family: var(--font-sans);
   font-size: 10.5px;
@@ -531,7 +539,7 @@ a {
 }
 
 .entry-item.selected .entry-icon {
-  background: white;
+  background: var(--surface);
   border-color: var(--accent-border);
 }
 
@@ -685,7 +693,7 @@ a {
   display: grid;
   place-items: center;
   border-radius: 8px;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--border);
   color: var(--accent);
 }
@@ -722,7 +730,7 @@ a {
 .tag {
   padding: 2px 8px;
   border-radius: 999px;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--border);
   color: var(--muted);
   font-size: 10.5px;
@@ -1129,7 +1137,7 @@ a {
   padding: 17px;
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: white;
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -1155,7 +1163,7 @@ a {
   display: grid;
   place-items: center;
   border-radius: 14px;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--border);
   color: var(--accent);
 }
@@ -1232,7 +1240,7 @@ a {
   display: grid;
   place-items: center;
   border-radius: 17px;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--accent-border);
   color: var(--accent);
   box-shadow: 0 8px 18px rgba(91, 91, 214, 0.12);
@@ -1291,7 +1299,7 @@ a {
   padding: 3px 7px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: white;
+  background: var(--surface);
   font-family: var(--font-mono);
   font-size: 10.5px;
   overflow: hidden;
@@ -1310,7 +1318,7 @@ a {
   padding: 15px 17px;
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: white;
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -1395,7 +1403,7 @@ a {
   padding: 15px 17px 17px;
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: white;
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -1457,7 +1465,7 @@ a {
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: white;
+  background: var(--surface);
   color: var(--text);
   font-size: 12.5px;
   outline: none;
@@ -1625,7 +1633,7 @@ a {
 .ghost-button {
   padding: 8px 12px;
   border: 1px solid var(--border);
-  background: white;
+  background: var(--surface);
   color: var(--text-soft);
 }
 
@@ -1671,7 +1679,7 @@ a {
   margin-bottom: 4px;
   border: 1px solid var(--border);
   border-radius: 16px;
-  background: white;
+  background: var(--surface);
   color: var(--accent);
   box-shadow: var(--shadow-sm);
 }
@@ -1704,7 +1712,7 @@ a {
   flex-direction: column;
   overflow: hidden;
   border-radius: 18px;
-  background: white;
+  background: var(--surface);
   box-shadow: var(--shadow-lg);
 }
 
@@ -1782,7 +1790,7 @@ a {
   padding: 9px;
   border: 1px solid var(--border);
   border-radius: 11px;
-  background: white;
+  background: var(--surface);
   color: inherit;
   text-align: left;
   transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
@@ -1812,7 +1820,7 @@ a {
 }
 
 .template-option.selected .template-option-icon {
-  background: white;
+  background: var(--surface);
   border-color: var(--accent-border);
 }
 
@@ -1848,7 +1856,7 @@ a {
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: white;
+  background: var(--surface);
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
@@ -2407,7 +2415,7 @@ a {
   padding: 10px 11px;
   border: 1px solid var(--border);
   border-radius: 11px;
-  background: white;
+  background: var(--surface);
   color: var(--text);
   text-align: left;
   transition: border-color 120ms ease, background 120ms ease;
@@ -2437,7 +2445,7 @@ a {
 
 .file-row.selected .file-row-icon {
   border-color: var(--accent-border);
-  background: white;
+  background: var(--surface);
 }
 
 .file-row-text {

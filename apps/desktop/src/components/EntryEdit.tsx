@@ -16,6 +16,7 @@ import { getTemplate, getTemplateFields } from "../data/templates";
 import { fieldKindLabel, maskSecret } from "../lib/format";
 import { generateSecret, slugify, uniqueKey } from "../lib/id";
 import { useI18n } from "../lib/i18n";
+import { detectTemplateId } from "../lib/vaultMapping";
 
 interface EntryEditProps {
   entry: VaultEntry;
@@ -285,11 +286,22 @@ export function EntryEdit({ entry, templates, onSave, onCancel, onDelete }: Entr
       copyable: true,
       fullWidth: newKind === "multiline" || newKind === "privateKey" || newKind === "address",
     };
-    setDraft((current) => ({
-      ...current,
-      fields: { ...current.fields, [key]: newValue },
-      extraFields: [...current.extraFields, field],
-    }));
+    const detected = detectTemplateId({ [key]: "1" });
+    setDraft((current) => {
+      let templateId = current.templateId;
+      let extraFields = [...current.extraFields, field];
+      if (detected && detected !== templateId) {
+        const newKeys = new Set(getTemplateFields(getTemplate(templates, detected)).map((item) => item.key));
+        extraFields = extraFields.filter((item) => !newKeys.has(item.key));
+        templateId = detected;
+      }
+      return {
+        ...current,
+        templateId,
+        fields: { ...current.fields, [key]: newValue },
+        extraFields,
+      };
+    });
     setNewLabel("");
     setNewKind("text");
     setNewSensitive(false);

@@ -4,6 +4,8 @@ import type { EntryWrites, RpcEntry, RpcField } from "./tauri";
 
 /** Claves estándar de KeePass mapeadas a las claves de campo del frontend. */
 const STANDARD_FIELD_MAP: Record<string, string> = {
+  SSID: "ssid",
+  BSSID: "bssid",
   UserName: "username",
   Password: "password",
   URL: "url",
@@ -27,18 +29,34 @@ function humanizeKey(key: string): string {
     .join(" ");
 }
 
-function inferTemplateId(fields: Record<string, string>): string {
-  if (fields.ssid || fields.bssid) return "wifi";
-  if (fields.cardNumber || fields.cardholder || fields.cvv) return "credit-card";
-  if ((fields.privateKey || fields.publicKey) && (fields.host || fields.keyType)) return "ssh-key";
-  if (fields.relyingParty || fields.credentialId || fields.userHandle || fields.publicKey || fields.privateKey) {
+/**
+ * Plantilla característica sugerida por un conjunto de campos (sin fallback).
+ * Devuelve null cuando ningún campo es característico de una plantilla.
+ */
+export function detectTemplateId(fields: Record<string, string>): string | null {
+  const lower: Record<string, string> = {};
+  for (const [key, value] of Object.entries(fields)) lower[key.toLowerCase()] = value;
+  if ("ssid" in lower || "bssid" in lower) return "wifi";
+  if ("cardnumber" in lower || "cardholder" in lower || "cvv" in lower) return "credit-card";
+  if (("privatekey" in lower || "publickey" in lower) && ("host" in lower || "keytype" in lower)) return "ssh-key";
+  if (
+    "relyingparty" in lower ||
+    "credentialid" in lower ||
+    "userhandle" in lower ||
+    "publickey" in lower ||
+    "privatekey" in lower
+  ) {
     return "passkey";
   }
-  if (fields.codes) return "recovery-codes";
-  if (fields.engine || fields.database || fields.connectionString) return "database";
-  if (fields.licenseKey) return "software-license";
-  if (fields.content) return "secure-note";
-  return "login";
+  if ("codes" in lower) return "recovery-codes";
+  if ("engine" in lower || "database" in lower || "connectionstring" in lower) return "database";
+  if ("licensekey" in lower) return "software-license";
+  if ("content" in lower) return "secure-note";
+  return null;
+}
+
+function inferTemplateId(fields: Record<string, string>): string {
+  return detectTemplateId(fields) ?? "login";
 }
 
 function isKnownTemplate(id: string, templates: Template[]): boolean {
@@ -61,8 +79,17 @@ export function mapRpcEntry(rpc: RpcEntry, templates: Template[] = BUILTIN_TEMPL
     if (field.protected) protectedKeys.add(key);
   }
 
-  const templateId =
+  let templateId =
     rpc.templateId && isKnownTemplate(rpc.templateId, templates) ? rpc.templateId : inferTemplateId(fields);
+  if (rpc.templateId && isKnownTemplate(rpc.templateId, templates)) {
+    const knownKeys = new Set(getTemplateFields(getTemplate(templates, templateId)).map((field) => field.key));
+    const uncovered: Record<string, string> = {};
+    for (const [key, value] of Object.entries(fields)) {
+      if (!knownKeys.has(key) && key !== "expiresAt") uncovered[key] = value;
+    }
+    const detected = detectTemplateId(uncovered);
+    if (detected && detected !== templateId && isKnownTemplate(detected, templates)) templateId = detected;
+  }
   const templateKeys = new Set(getTemplateFields(getTemplate(templates, templateId)).map((field) => field.key));
 
   const extraFields: FieldDef[] = [];
@@ -98,6 +125,8 @@ export function mapRpcEntries(entries: RpcEntry[], templates: Template[] = BUILT
 
 /** Mapeo inverso: claves del frontend a claves estándar de KeePass (interop). */
 const REVERSE_FIELD_MAP: Record<string, string> = {
+  ssid: "SSID",
+  bssid: "BSSID",
   username: "UserName",
   password: "Password",
   url: "URL",
