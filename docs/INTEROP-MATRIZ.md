@@ -1,5 +1,8 @@
 # Matriz de verificación de interop — Fase 1
 
+> **Estado: omitida por decisión (2026-12-26).** No fue criterio de cierre de la Fase 1; el
+> documento queda como procedimiento opcional si en algún momento se necesita verificación manual.
+
 Objetivo: verificar que las bóvedas creadas, abiertas y editadas por **Vaultix** se leen y
 escriben correctamente en **KeePassXC** (≥ 2.7) y **KeePassDX** (≥ 4.2), y viceversa.
 

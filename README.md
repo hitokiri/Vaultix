@@ -19,13 +19,13 @@ Vaultix es un gestor de secretos desktop-first que usa **KDBX 4.1** como formato
 
 El objetivo es mantener la compatibilidad con el ecosistema KeePass —KeePassXC, KeePassDX y KDBX— y aportar una experiencia más clara para credenciales modernas, con sync entre dispositivos, extensión de navegador y desbloqueo con YubiKey o passkey del teléfono.
 
-## Estado actual: Fase 1 (en curso)
+## Estado actual: Fase 1 completada
 
 El repositorio contiene la **app desktop real** (Tauri 2 + Rust) sobre archivos **KDBX 4.1**
 reales, más los spikes técnicos y el prototipo UI original. Milestones completadas: core Rust
 con round-trip real, apertura/creación/guardado desde la UI, keyfile hexadecimal + robustez de
 clave, CRUD de entradas sobre el modelo dinámico, QR Wi-Fi con auto-conexión y bóvedas
-recientes. En curso: empaquetado y verificación de interop (M5).
+recientes. Cerrada: empaquetado verificado; la verificación manual de interop se omitió por decisión (`docs/INTEROP-MATRIZ.md`). El backlog de fases posteriores (ajustes avanzados estilo KeePassXC, Fase 2/3) vive en `docs/PLAN-FASE-1.md` §10.
 
 - `cargo test --workspace` → verde (core + app Tauri).
 - `npm test` → 26 tests de UI pasan (jsdom, con mocks de Tauri como fixtures).

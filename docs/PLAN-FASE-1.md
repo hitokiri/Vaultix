@@ -97,7 +97,7 @@ Notas de cierre:
 - [x] AppImage verificado en Ubuntu 24.04.5 LTS: el build por defecto genera un único bundle (AppImage, 80.96 MiB); smoke test de 12s sin errores (monta vía FUSE y arranca). Compatibilidad: glibc 2.39 como baseline (24.04 → funciona en 24.04 en adelante) y dependencias de host `libwebkit2gtk-4.1-0` + `libfuse2t64` (o `--appimage-extract-and-run` si falta fuse).
 - [x] Matriz de verificación manual documentada: `docs/INTEROP-MATRIZ.md` ( Vaultix ↔ KeePassXC ↔ KeePassDX).
 - [x] Actualizar README (estado "Fase 1") y este documento con lo aprendido.
-- [ ] Ejecutar la matriz de interop manualmente (requiere KeePassXC/KeePassDX en la máquina del usuario).
+- [x] Matriz de interop manual: **omitida por decisión** (2026-12-26) — se consideró que la verificación manual no aportaba valor al cierre de la fase. `docs/INTEROP-MATRIZ.md` queda como procedimiento opcional si en el futuro se requiere verificación contra KeePassXC/KeePassDX.
 - [x] Medición de bóvedas grandes en memoria (opcional, optimizar solo si hace falta): sin necesidad de optimizar para Fase 1. Test `crates/vaultix-core/tests/large_vault.rs` (release, 10 000 entradas realistas, KDF de producción Argon2id 64 MiB): creación+llenado 18 ms, guardado 243 ms (archivo 1.0 MiB comprimido), apertura 228 ms, listado completo 10 µs, edición+guardado 236 ms, reapertura+verificación 220 ms; RSS tras abrir 95 MiB actual / 125 MiB pico (incluye el buffer fijo de Argon2).
 
 Notas de cierre (trabajo de código de M5):
@@ -137,3 +137,30 @@ Notas de cierre (trabajo de código de M5):
 - **Borrow checker con `GroupMut`/`EntryMut`:** los mutadores intermedios del crate obligan a binding explícitos (`let mut root = db.root_mut();`) para evitar errores E0716 al reutilizar la base después.
 - **Los comandos Tauri deben auto-guardar:** cada mutación (`entry_create/update/delete`, cierre) persiste con `vault.save()`; el frontend reemplaza su estado con la respuesta RPC (fuente autoritativa de id/updatedAt).
 - **Los tests UI en jsdom mockean `./lib/tauri`:** tras eliminar el camino mock de la app real (M5), `App.test.tsx` mockea el módulo con fixtures RPC; las etiquetas de campos personalizados se regeneran desde la clave, así que las aserciones usan claves legibles o etiquetas humanizadas. Las aserciones sobre flujos asíncronos (p. ej. creación de vault vía `pickSaveLocation` → `vaultCreate`) deben esperar el estado final de la UI (`findByRole`) antes de verificar las llamadas.
+## 10. Backlog de fases posteriores — Ajustes avanzados (paridad KeePassXC)
+
+El panel `Application Settings` de KeePassXC (pestañas General / Security / Integration / Shortcuts / Database / Entry Management / User Interface) no forma parte de la Fase 1. Se propone en tres oleadas, alineadas con las fases ya declaradas en la sección 2:
+
+### Oleada 1 — Junto a la Fase 2 (seguridad y sesión)
+- [ ] Bloqueo automático por inactividad (timeout configurable) y al bloquear la sesión del sistema.
+- [ ] Ver/ajustar parámetros del KDF por bóveda (hoy quedan fijos en el header al crearla; re-cifrar con otros parámetros como acción explícita).
+- [ ] Keychain del sistema para guardar la llave maestra o el recordatorio de la bóveda.
+- [ ] Integración con SSH agent (equivalente a KeeAgent) para exponer claves al ssh-agent del sistema.
+
+### Oleada 2 — Fase 3 (persistencia y base de datos)
+- [ ] Autoguardado configurable: al cada cambio / al bloquear la bóveda / al cerrar.
+- [ ] Copias de seguridad rotativas de la bóveda con directorio y formato de nombre configurables.
+- [ ] Recarga automática (o aviso) cuando el archivo `.kdbx` cambia externamente.
+- [ ] Opción de mover el archivo a la papelera al reubicarlo o eliminarlo.
+
+### Oleada 3 — Fase 3+ (interfaz y conveniencia)
+- [ ] Pantalla de Ajustes con pestañas General / Shortcuts / Entry Management / User Interface.
+- [ ] Auto-Type: asignación global de teclas para autocompletar credenciales en otras apps.
+- [ ] Sugerencias de autocompletado de usuario/atributos y confirmación antes de mover entradas a la basura.
+- [ ] Generador de contraseñas al crear entradas (longitud, símbolos, duplicados configurables).
+- [ ] Acción de doble clic configurable (copiar URL / abrir en navegador) y minimizar a bandeja al abrir URL.
+- [ ] Tamaño de fuente, estilo de iconos del toolbar, mostrar/ocultar toolbar y menubar.
+- [ ] Atajos personalizables (hoy solo `Ctrl/Cmd+K` para buscar está fijo).
+- [ ] Selector explícito de idioma en Ajustes (hoy: detección del sistema + toggle manual ES/EN).
+
+Quedan fuera de alcance salvo decisión explícita posterior: integración con navegador (extensión), sync LAN/la nube y las pestañas Integration / Server-Service Integration de KeePassXC.
