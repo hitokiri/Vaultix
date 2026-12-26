@@ -1,6 +1,6 @@
 # Plan — Fase 1: Core Rust + Tauri + KDBX reales
 
-Estado: propuesta para revisión. Continuación de la Fase 0 (prototipo UI-first con mocks).
+Estado: en ejecución — M1–M4 completados; M5 en curso (queda la verificación de interop manual en la máquina del usuario y la medición opcional de bóvedas grandes).
 
 ## 1. Punto de partida
 
@@ -91,7 +91,7 @@ Notas de cierre:
 - Criterio: editar una entrada en Vaultix y verla correcta en KeePassXC/KeePassDX 4.2+; passkeys visibles en ambos. (Verificación manual pendiente en la matriz de interop; el crate no permite custom data binario en Fase 1, ver lecciones.)
 
 ### M5 — Migración final, empaquetado y verificación de interop (en curso)
-- [ ] Eliminar el camino mock de la app real (queda solo para tests). Decisión pendiente: las etiquetas de campos personalizados se guardan slugificadas como clave (`telefono-de-respaldo`) y se regeneran al leer; evaluar usar la etiqueta legible como clave para mejor interop.
+- [x] Eliminar el camino mock de la app real (queda solo para tests). Decisión tomada sobre las etiquetas de campos personalizados: se mantienen slugificadas como clave (`telefono-de-respaldo`) porque son identificadores estables — la etiqueta legible se regenera al leer con `humanizeKey`, y usar la etiqueta legible como clave sujetaría los identificadores a renombres y alteraría mayúsculas (p. ej. preposiciones) en cada round-trip. Usar la etiqueta legible como clave queda como mejora futura de interop en `docs/INTEROP-MATRIZ.md`.
 - [x] Empaquetado con Tauri bundler: configuración de bundle completada (categoría, descripciones, copyright) y `bundle.targets` restringido a formatos con soporte de auto-update. Artefacto Linux verificado: `Vaultix_0.1.0_amd64.AppImage` (81 MiB) con `npx tauri build` desde `apps/desktop` (el `target/` vive en la raíz del workspace). Desarrollo se sigue haciendo con `tauri dev`.
 - [x] Decisión de formato para auto-update: `bundle.targets: ["appimage", "msi", "nsis", "app", "dmg"]` en `tauri.conf.json` — solo formatos compatibles con el updater (el bundler filtra por plataforma los targets no aplicables, ver `Settings::package_types()` en tauri-bundler: la lista explícita se filtra por los tipos nativos del OS). `deb`/`rpm`/`pacman` excluidos: las instalaciones gestionadas por dpkg/rpm/pacman quedan fuera del updater y crearían dos caminos de instalación que pelean. En Linux el updater reutiliza el AppImage (`createUpdaterArtifacts` + firma); en macOS el `tar.gz` del bundle; en Windows MSI/NSIS.
 - [x] AppImage verificado en Ubuntu 24.04.5 LTS: el build por defecto genera un único bundle (AppImage, 80.96 MiB); smoke test de 12s sin errores (monta vía FUSE y arranca). Compatibilidad: glibc 2.39 como baseline (24.04 → funciona en 24.04 en adelante) y dependencias de host `libwebkit2gtk-4.1-0` + `libfuse2t64` (o `--appimage-extract-and-run` si falta fuse).
@@ -99,6 +99,13 @@ Notas de cierre:
 - [x] Actualizar README (estado "Fase 1") y este documento con lo aprendido.
 - [ ] Ejecutar la matriz de interop manualmente (requiere KeePassXC/KeePassDX en la máquina del usuario).
 - [ ] Medición de bóvedas grandes en memoria (opcional, optimizar solo si hace falta).
+
+Notas de cierre (trabajo de código de M5):
+- Camino mock eliminado de la app real: `App.tsx`, `LockScreen`, `CreateFileModal` y `lib/tauri.ts` son Tauri-only; `files.ts` y `mockVault.ts` quedan únicamente como fixtures de tests.
+- Fix de pérdida de datos en `mapRpcEntry`: los campos desconocidos del RPC se empujaban solo a `extraFields`, así `EntryDetail`/`EntryEdit` los renderizaban vacíos y el guardado los borraba del KDBX. Ahora su valor también se conserva en `fields` (con test de regresión en `vaultMapping.test.ts`).
+- `App.test.tsx` reescrito (13 tests): mockea `./lib/tauri` con fixtures RPC (`RecentFileRaw`, `RpcEntry`) y `entryUpdate` con eco de writes; cubre desbloqueo y creación reales de vault, campos personalizados humanizados, alta/edición/borrado de entradas, búsqueda, copiados con toast, plantillas y biblioteca de archivos.
+- Verificación: `npm test` 27/27, `npm run typecheck` y `npm run build` en verde.
+- Pendientes manuales: ejecutar la matriz de interop con KeePassXC/KeePassDX en la máquina del usuario (`keepassxc-cli` no está disponible en el entorno de desarrollo) y la medición opcional de bóvedas grandes en memoria.
 
 ## 6. Riesgos y mitigaciones
 
@@ -128,4 +135,4 @@ Notas de cierre:
 - **Etiquetas de campos personalizados:** Vaultix slugifica la etiqueta como clave y regenera la etiqueta al leer (`humanizeKey`); en KeePassXC se ve la clave. Limitación conocida documentada en M5 y en `docs/INTEROP-MATRIZ.md`.
 - **Borrow checker con `GroupMut`/`EntryMut`:** los mutadores intermedios del crate obligan a binding explícitos (`let mut root = db.root_mut();`) para evitar errores E0716 al reutilizar la base después.
 - **Los comandos Tauri deben auto-guardar:** cada mutación (`entry_create/update/delete`, cierre) persiste con `vault.save()`; el frontend reemplaza su estado con la respuesta RPC (fuente autoritativa de id/updatedAt).
-- **Los tests UI en jsdom dependen del camino mock:** al eliminar el mock de la app real (M5), los tests deben mockear `./lib/tauri` con fixtures RPC; las etiquetas de campos personalizados se regeneran desde la clave, así que las aserciones deben usar claves legibles o etiquetas humanizadas.
+- **Los tests UI en jsdom mockean `./lib/tauri`:** tras eliminar el camino mock de la app real (M5), `App.test.tsx` mockea el módulo con fixtures RPC; las etiquetas de campos personalizados se regeneran desde la clave, así que las aserciones usan claves legibles o etiquetas humanizadas. Las aserciones sobre flujos asíncronos (p. ej. creación de vault vía `pickSaveLocation` → `vaultCreate`) deben esperar el estado final de la UI (`findByRole`) antes de verificar las llamadas.
