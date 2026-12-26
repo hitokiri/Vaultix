@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import { renderWithProviders } from "./test/renderWithProviders";
 import { mockTotpCode } from "./lib/format";
 import {
   entriesList,
@@ -19,6 +20,7 @@ import {
 import type { RecentFileRaw, RpcEntry } from "./lib/tauri";
 import { checkForUpdate, installUpdate, openReleasePage, restartApp } from "./lib/updater";
 import type { Update } from "./lib/updater";
+import { getVersion } from "@tauri-apps/api/app";
 
 vi.mock("./lib/tauri", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/tauri")>();
@@ -45,6 +47,8 @@ vi.mock("./lib/updater", () => ({
   openReleasePage: vi.fn(),
   restartApp: vi.fn(),
 }));
+
+vi.mock("@tauri-apps/api/app", () => ({ getVersion: vi.fn() }));
 
 const RECENTS: RecentFileRaw[] = [
   {
@@ -127,7 +131,7 @@ const WIFI_RPC: RpcEntry = {
 };
 
 async function unlockVault() {
-  render(<App />);
+  renderWithProviders(<App />);
   await screen.findByText("personal.kdbx");
   fireEvent.change(screen.getByLabelText("Contraseña maestra"), {
     target: { value: "maestra123" },
@@ -146,6 +150,10 @@ function fakeUpdate() {
 
 describe("Vaultix desktop (Tauri real)", () => {
   beforeEach(() => {
+    window.localStorage.setItem("vaultix.lang", "es");
+    window.localStorage.removeItem("vaultix.theme");
+    document.documentElement.removeAttribute("data-theme");
+    document.documentElement.removeAttribute("lang");
     vi.resetAllMocks();
     vi.mocked(recentList).mockResolvedValue(RECENTS);
     vi.mocked(vaultOpen).mockResolvedValue(VAULT_INFO);
@@ -174,6 +182,7 @@ describe("Vaultix desktop (Tauri real)", () => {
     vi.mocked(installUpdate).mockResolvedValue(undefined);
     vi.mocked(openReleasePage).mockResolvedValue(undefined);
     vi.mocked(restartApp).mockResolvedValue(undefined);
+    vi.mocked(getVersion).mockResolvedValue("9.9.9");
   });
 
   afterEach(() => {
@@ -293,7 +302,7 @@ describe("Vaultix desktop (Tauri real)", () => {
   });
 
   it("searches and selects database files on the lock screen", async () => {
-    render(<App />);
+    renderWithProviders(<App />);
     await screen.findByText("personal.kdbx");
 
     fireEvent.click(screen.getByRole("button", { name: "Buscar archivo" }));
@@ -309,7 +318,7 @@ describe("Vaultix desktop (Tauri real)", () => {
   });
 
   it("creates a new KDBX file from the lock screen", async () => {
-    render(<App />);
+    renderWithProviders(<App />);
     await screen.findByText("personal.kdbx");
 
     fireEvent.click(screen.getByRole("button", { name: "Crear archivo" }));
@@ -337,7 +346,7 @@ describe("Vaultix desktop (Tauri real)", () => {
   });
 
   it("unlocks the vault with the master password", async () => {
-    render(<App />);
+    renderWithProviders(<App />);
     await screen.findByText("personal.kdbx");
 
     fireEvent.change(screen.getByLabelText("Contraseña maestra"), {
@@ -357,7 +366,7 @@ describe("Vaultix desktop (Tauri real)", () => {
 
   it("shows an error when the master password is wrong", async () => {
     vi.mocked(vaultOpen).mockRejectedValueOnce(new Error("Contraseña incorrecta"));
-    render(<App />);
+    renderWithProviders(<App />);
     await screen.findByText("personal.kdbx");
 
     fireEvent.change(screen.getByLabelText("Contraseña maestra"), { target: { value: "mala" } });
@@ -369,7 +378,7 @@ describe("Vaultix desktop (Tauri real)", () => {
   });
 
   it("shows hardware unlock methods as planned for a later phase", async () => {
-    render(<App />);
+    renderWithProviders(<App />);
 
     fireEvent.click(screen.getByRole("tab", { name: /YubiKey/ }));
     fireEvent.click(screen.getByRole("button", { name: /Desbloquear con YubiKey/ }));
@@ -423,6 +432,42 @@ describe("Vaultix desktop (Tauri real)", () => {
     expect(update.close).toHaveBeenCalledTimes(1);
   });
 
+  it("muestra la versión y busca actualizaciones manualmente", async () => {
+    await unlockVault();
+
+    expect(screen.getByText("v9.9.9", { exact: false })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Buscar actualizaciones" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("No hay versiones nuevas por ahora");
+    expect(checkForUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it("muestra el banner cuando la búsqueda manual encuentra una versión nueva", async () => {
+    vi.mocked(checkForUpdate).mockResolvedValueOnce(null).mockResolvedValue(fakeUpdate() as unknown as Update);
+    await unlockVault();
+
+    expect(screen.queryByText(/está disponible/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Buscar actualizaciones" }));
+
+    expect(await screen.findByText("Vaultix 0.2.0 está disponible")).toBeInTheDocument();
+  });
+
+  it("cambia la plantilla de la entrada desde el editor y la persiste", async () => {
+    await unlockVault();
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.change(screen.getByLabelText("Plantilla"), { target: { value: "wifi" } });
+    expect(screen.getByText("SSID")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    expect(entryUpdate).toHaveBeenCalledWith(
+      "entry-github",
+      expect.objectContaining({ templateId: "wifi" }),
+    );
+    expect(await screen.findByRole("button", { name: "Editar" })).toBeInTheDocument();
+  });
+
   it("falls back to the manual download page when the update fails", async () => {
     vi.mocked(checkForUpdate).mockResolvedValue(fakeUpdate() as unknown as Update);
     vi.mocked(installUpdate).mockRejectedValueOnce(new Error("Sin conexión"));
@@ -434,5 +479,24 @@ describe("Vaultix desktop (Tauri real)", () => {
     expect(screen.getByText("Sin conexión")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Abrir descargas" }));
     expect(openReleasePage).toHaveBeenCalledTimes(1);
+  });
+
+  it("alterna el tema oscuro desde la barra superior", async () => {
+    await unlockVault();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tema" }));
+
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(window.localStorage.getItem("vaultix.theme")).toBe("dark");
+  });
+
+  it("alterna el idioma a inglés desde la barra superior", async () => {
+    await unlockVault();
+
+    fireEvent.click(screen.getByRole("button", { name: "Idioma" }));
+
+    expect(document.documentElement.lang).toBe("en");
+    expect(await screen.findByRole("heading", { name: "All secrets" })).toBeInTheDocument();
+    expect(window.localStorage.getItem("vaultix.lang")).toBe("en");
   });
 });

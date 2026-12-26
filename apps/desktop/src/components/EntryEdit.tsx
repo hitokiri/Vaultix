@@ -12,13 +12,14 @@ import {
   X,
 } from "lucide-react";
 import type { FieldDef, FieldKind, Template, VaultEntry } from "../types";
-import { getTemplateFields } from "../data/templates";
+import { getTemplate, getTemplateFields } from "../data/templates";
 import { fieldKindLabel, maskSecret } from "../lib/format";
 import { generateSecret, slugify, uniqueKey } from "../lib/id";
+import { useI18n } from "../lib/i18n";
 
 interface EntryEditProps {
   entry: VaultEntry;
-  template: Template;
+  templates: Template[];
   onSave: (entry: VaultEntry) => void;
   onCancel: () => void;
   onDelete: () => void;
@@ -108,9 +109,11 @@ function FieldInput({
   canMoveUp,
   canMoveDown,
 }: FieldInputProps) {
+  const { t } = useI18n();
   const secret = Boolean(field.sensitive) || SECRET_KINDS.has(field.kind);
   const masked = secret && !revealed && Boolean(value);
   const inputId = `field-${field.key}`;
+  const label = t(field.label);
   const handleChange = (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     onChange(event.target.value);
   const commonProps = {
@@ -125,10 +128,10 @@ function FieldInput({
     <div className={`edit-field ${field.fullWidth ? "field-full" : ""}`}>
       <div className="edit-label-row">
         <label htmlFor={inputId} className="edit-label">
-          {field.label}
-          {custom ? <span className="field-tag">personalizado</span> : null}
+          {label}
+          {custom ? <span className="field-tag">{t("personalizado")}</span> : null}
           {secret ? (
-            <span className="field-lock" title="Campo sensible">
+            <span className="field-lock" title={t("Campo sensible")}>
               <Lock size={12} aria-hidden="true" />
             </span>
           ) : null}
@@ -139,8 +142,8 @@ function FieldInput({
               type="button"
               className="icon-button generate"
               onClick={onGenerate}
-              aria-label={`Generar ${field.label}`}
-              title="Generar valor"
+              aria-label={t("Generar {label}", { label })}
+              title={t("Generar valor")}
             >
               <Sparkles size={15} />
             </button>
@@ -150,7 +153,7 @@ function FieldInput({
               type="button"
               className="icon-button"
               onClick={onToggleReveal}
-              aria-label={revealed ? `Ocultar ${field.label}` : `Revelar ${field.label}`}
+              aria-label={revealed ? t("Ocultar {label}", { label }) : t("Revelar {label}", { label })}
             >
               {revealed ? <EyeOff size={15} /> : <Eye size={15} />}
             </button>
@@ -162,8 +165,8 @@ function FieldInput({
                 className="icon-button"
                 onClick={onMoveUp}
                 disabled={!canMoveUp}
-                aria-label={`Subir ${field.label}`}
-                title="Subir"
+                aria-label={t("Subir {label}", { label })}
+                title={t("Subir")}
               >
                 <ArrowUp size={15} />
               </button>
@@ -172,8 +175,8 @@ function FieldInput({
                 className="icon-button"
                 onClick={onMoveDown}
                 disabled={!canMoveDown}
-                aria-label={`Bajar ${field.label}`}
-                title="Bajar"
+                aria-label={t("Bajar {label}", { label })}
+                title={t("Bajar")}
               >
                 <ArrowDown size={15} />
               </button>
@@ -181,8 +184,8 @@ function FieldInput({
                 type="button"
                 className="icon-button danger"
                 onClick={onRemove}
-                aria-label={`Eliminar ${field.label}`}
-                title="Eliminar campo"
+                aria-label={t("Eliminar {label}", { label })}
+                title={t("Eliminar campo")}
               >
                 <Trash2 size={15} />
               </button>
@@ -192,7 +195,7 @@ function FieldInput({
       </div>
       {field.kind === "select" ? (
         <select {...commonProps} className="text-input">
-          <option value="">Seleccionar…</option>
+          <option value="">{t("Seleccionar…")}</option>
           {(field.options ?? []).map((option) => (
             <option value={option} key={option}>
               {option}
@@ -201,8 +204,8 @@ function FieldInput({
         </select>
       ) : field.kind === "boolean" ? (
         <select {...commonProps} className="text-input">
-          <option value="false">No</option>
-          <option value="true">Sí</option>
+          <option value="false">{t("No")}</option>
+          <option value="true">{t("Sí")}</option>
         </select>
       ) : isTextarea(field.kind) ? (
         <textarea
@@ -214,22 +217,23 @@ function FieldInput({
           spellCheck={false}
           className={`text-input text-area ${field.kind === "privateKey" ? "mono" : ""} ${masked ? "is-masked" : ""}`}
           rows={field.kind === "privateKey" ? 5 : 3}
-          placeholder={masked ? undefined : field.placeholder}
+          placeholder={masked ? undefined : field.placeholder ? t(field.placeholder) : undefined}
         />
       ) : (
         <input
           {...commonProps}
           type={secret && !revealed ? "password" : inputTypeFor(field.kind)}
           className="text-input"
-          placeholder={field.placeholder}
+          placeholder={field.placeholder ? t(field.placeholder) : undefined}
         />
       )}
-      {field.help ? <span className="edit-help">{field.help}</span> : null}
+      {field.help ? <span className="edit-help">{t(field.help)}</span> : null}
     </div>
   );
 }
 
-export function EntryEdit({ entry, template, onSave, onCancel, onDelete }: EntryEditProps) {
+export function EntryEdit({ entry, templates, onSave, onCancel, onDelete }: EntryEditProps) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState<VaultEntry>(() => cloneEntry(entry));
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [showAdd, setShowAdd] = useState(false);
@@ -245,7 +249,8 @@ export function EntryEdit({ entry, template, onSave, onCancel, onDelete }: Entry
     setShowAdd(false);
   }, [entry.id]);
 
-  const templateFields = useMemo(() => getTemplateFields(template), [template]);
+  const activeTemplate = useMemo(() => getTemplate(templates, draft.templateId), [templates, draft.templateId]);
+  const templateFields = useMemo(() => getTemplateFields(activeTemplate), [activeTemplate]);
 
   function setValue(key: string, value: string) {
     setDraft((current) => ({ ...current, fields: { ...current.fields, [key]: value } }));
@@ -263,7 +268,7 @@ export function EntryEdit({ entry, template, onSave, onCancel, onDelete }: Entry
   function addCustomField() {
     const label = newLabel.trim();
     if (!label) {
-      setAddError("El campo necesita un nombre.");
+      setAddError(t("El campo necesita un nombre."));
       return;
     }
     const existing = new Set<string>([
@@ -325,16 +330,18 @@ export function EntryEdit({ entry, template, onSave, onCancel, onDelete }: Entry
     <div className="entry-edit">
       <div className="edit-banner">
         <div>
-          <span className="eyebrow">Edición</span>
-          <strong>Los campos se generan desde la plantilla “{template.name}”</strong>
+          <span className="eyebrow">{t("Edición")}</span>
+          <strong>
+            {t("Los campos se generan desde la plantilla “{name}”", { name: t(activeTemplate.name) })}
+          </strong>
         </div>
-        <span className="edit-banner-note">Los campos personalizados también se muestran en la vista principal.</span>
+        <span className="edit-banner-note">{t("Los campos personalizados también se muestran en la vista principal.")}</span>
       </div>
 
       <div className="edit-form">
         <div className="edit-field field-full">
           <label htmlFor="entry-title" className="edit-label">
-            Título
+            {t("Título")}
           </label>
           <input
             id="entry-title"
@@ -345,9 +352,27 @@ export function EntryEdit({ entry, template, onSave, onCancel, onDelete }: Entry
           />
         </div>
 
-        {template.sections.map((section) => (
+        <div className="edit-field field-full">
+          <label htmlFor="entry-template" className="edit-label">
+            {t("Plantilla")}
+          </label>
+          <select
+            id="entry-template"
+            className="text-input"
+            value={draft.templateId}
+            onChange={(event) => setDraft((current) => ({ ...current, templateId: event.target.value }))}
+          >
+            {templates.map((option) => (
+              <option value={option.id} key={option.id}>
+                {t(option.name)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {activeTemplate.sections.map((section) => (
           <section className="edit-section" key={section.title}>
-            <h3 className="section-title">{section.title}</h3>
+            <h3 className="section-title">{t(section.title)}</h3>
             <div className="edit-grid">
               {section.fields.map((field) => (
                 <FieldInput
@@ -366,10 +391,10 @@ export function EntryEdit({ entry, template, onSave, onCancel, onDelete }: Entry
 
         <section className="edit-section">
           <div className="section-heading-row">
-            <h3 className="section-title">Campos personalizados</h3>
+            <h3 className="section-title">{t("Campos personalizados")}</h3>
             <button type="button" className="ghost-button small" onClick={() => setShowAdd((current) => !current)}>
               {showAdd ? <X size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
-              {showAdd ? "Cerrar" : "Agregar campo"}
+              {showAdd ? t("Cerrar") : t("Agregar campo")}
             </button>
           </div>
 
@@ -393,7 +418,9 @@ export function EntryEdit({ entry, template, onSave, onCancel, onDelete }: Entry
               ))}
             </div>
           ) : (
-            <p className="empty-hint">Todavía no hay campos personalizados. Agregá uno para verlo en detalle, edición y lista.</p>
+            <p className="empty-hint">
+              {t("Todavía no hay campos personalizados. Agregá uno para verlo en detalle, edición y lista.")}
+            </p>
           )}
 
           {showAdd ? (
@@ -401,20 +428,20 @@ export function EntryEdit({ entry, template, onSave, onCancel, onDelete }: Entry
               <div className="add-field-grid">
                 <div className="edit-field">
                   <label htmlFor="new-field-label" className="edit-label">
-                    Nombre del campo
+                    {t("Nombre del campo")}
                   </label>
                   <input
                     id="new-field-label"
                     className="text-input"
                     value={newLabel}
                     onChange={(event) => setNewLabel(event.target.value)}
-                    placeholder="Ej. Email de recuperación"
+                    placeholder={t("Ej. Email de recuperación")}
                     autoComplete="off"
                   />
                 </div>
                 <div className="edit-field">
                   <label htmlFor="new-field-kind" className="edit-label">
-                    Tipo
+                    {t("Tipo")}
                   </label>
                   <select
                     id="new-field-kind"
@@ -424,21 +451,21 @@ export function EntryEdit({ entry, template, onSave, onCancel, onDelete }: Entry
                   >
                     {CUSTOM_FIELD_KINDS.map((kind) => (
                       <option value={kind} key={kind}>
-                        {fieldKindLabel(kind)}
+                        {t(fieldKindLabel(kind))}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div className="edit-field">
                   <label htmlFor="new-field-value" className="edit-label">
-                    Valor
+                    {t("Valor")}
                   </label>
                   <input
                     id="new-field-value"
                     className="text-input"
                     value={newValue}
                     onChange={(event) => setNewValue(event.target.value)}
-                    placeholder="Opcional"
+                    placeholder={t("Opcional")}
                     autoComplete="off"
                   />
                 </div>
@@ -449,17 +476,17 @@ export function EntryEdit({ entry, template, onSave, onCancel, onDelete }: Entry
                     disabled={SECRET_KINDS.has(newKind)}
                     onChange={(event) => setNewSensitive(event.target.checked)}
                   />
-                  <span>Marcar como sensible</span>
+                  <span>{t("Marcar como sensible")}</span>
                 </label>
               </div>
               {addError ? <p className="form-error">{addError}</p> : null}
               <div className="add-field-actions">
                 <button type="button" className="primary-button small" onClick={addCustomField}>
                   <Plus size={15} aria-hidden="true" />
-                  Agregar campo
+                  {t("Agregar campo")}
                 </button>
                 <button type="button" className="ghost-button small" onClick={() => setShowAdd(false)}>
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
               </div>
             </div>
@@ -470,15 +497,15 @@ export function EntryEdit({ entry, template, onSave, onCancel, onDelete }: Entry
       <div className="edit-actions">
         <button type="button" className="danger-button" onClick={onDelete}>
           <Trash2 size={15} aria-hidden="true" />
-          Eliminar entrada
+          {t("Eliminar entrada")}
         </button>
         <div className="edit-actions-right">
           <button type="button" className="ghost-button" onClick={onCancel}>
-            Cancelar
+            {t("Cancelar")}
           </button>
           <button type="button" className="primary-button" onClick={save}>
             <Save size={16} aria-hidden="true" />
-            Guardar cambios
+            {t("Guardar cambios")}
           </button>
         </div>
       </div>

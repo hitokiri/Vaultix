@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { FilePlus2, Loader2, X } from "lucide-react";
 import { ensureKdbxExtension } from "../data/files";
+import { useI18n } from "../lib/i18n";
 
 interface CreateFileModalProps {
   onClose: () => void;
@@ -8,6 +9,7 @@ interface CreateFileModalProps {
 }
 
 export function CreateFileModal({ onClose, onCreate }: CreateFileModalProps) {
+  const { t } = useI18n();
   const [name, setName] = useState("nuevo-vault.kdbx");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -26,15 +28,15 @@ export function CreateFileModal({ onClose, onCreate }: CreateFileModalProps) {
     event.preventDefault();
     if (busy) return;
     if (!name.trim()) {
-      setError("Escribí un nombre para el archivo.");
+      setError(t("Escribí un nombre para el archivo."));
       return;
     }
     if (password.length < 4) {
-      setError("La contraseña maestra debe tener al menos 4 caracteres.");
+      setError(t("La contraseña maestra debe tener al menos 4 caracteres."));
       return;
     }
     if (password !== confirmPassword) {
-      setError("Las contraseñas no coinciden.");
+      setError(t("Las contraseñas no coinciden."));
       return;
     }
     setBusy(true);
@@ -56,10 +58,10 @@ export function CreateFileModal({ onClose, onCreate }: CreateFileModalProps) {
       <div className="modal file-modal" role="dialog" aria-modal="true" aria-labelledby="create-file-title">
         <div className="modal-header">
           <div>
-            <span className="eyebrow">Nueva base KDBX</span>
-            <h2 id="create-file-title">Crear archivo</h2>
+            <span className="eyebrow">{t("Nueva base KDBX")}</span>
+            <h2 id="create-file-title">{t("Crear archivo")}</h2>
           </div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="Cerrar">
+          <button type="button" className="icon-button" onClick={onClose} aria-label={t("Cerrar")}>
             <X size={18} />
           </button>
         </div>
@@ -67,7 +69,7 @@ export function CreateFileModal({ onClose, onCreate }: CreateFileModalProps) {
         <form onSubmit={submit}>
           <div className="modal-body create-file-body">
             <label className="edit-field" htmlFor="create-file-name">
-              <span className="edit-label">Nombre del archivo</span>
+              <span className="edit-label">{t("Nombre del archivo")}</span>
               <input
                 id="create-file-name"
                 className="text-input"
@@ -81,7 +83,7 @@ export function CreateFileModal({ onClose, onCreate }: CreateFileModalProps) {
 
             <div className="create-file-grid">
               <label className="edit-field" htmlFor="create-file-password">
-                <span className="edit-label">Contraseña maestra</span>
+                <span className="edit-label">{t("Contraseña maestra")}</span>
                 <input
                   id="create-file-password"
                   className="text-input"
@@ -92,7 +94,7 @@ export function CreateFileModal({ onClose, onCreate }: CreateFileModalProps) {
                 />
               </label>
               <label className="edit-field" htmlFor="create-file-confirm">
-                <span className="edit-label">Confirmar contraseña</span>
+                <span className="edit-label">{t("Confirmar contraseña")}</span>
                 <input
                   id="create-file-confirm"
                   className="text-input"
@@ -107,24 +109,24 @@ export function CreateFileModal({ onClose, onCreate }: CreateFileModalProps) {
             {error ? <p className="form-error" role="alert">{error}</p> : null}
 
             <p className="modal-hint">
-              Se creará un archivo KDBX 4.1 real. La ubicación la elegís en el diálogo del sistema.
+              {t("Se creará un archivo KDBX 4.1 real. La ubicación la elegís en el diálogo del sistema.")}
             </p>
           </div>
 
           <div className="modal-actions">
             <button type="button" className="ghost-button" onClick={onClose}>
-              Cancelar
+              {t("Cancelar")}
             </button>
             <button type="submit" className="primary-button" disabled={busy}>
               {busy ? (
                 <>
                   <Loader2 size={16} className="spin" aria-hidden="true" />
-                  Creando…
+                  {t("Creando…")}
                 </>
               ) : (
                 <>
                   <FilePlus2 size={16} aria-hidden="true" />
-                  Crear archivo
+                  {t("Crear archivo")}
                 </>
               )}
             </button>

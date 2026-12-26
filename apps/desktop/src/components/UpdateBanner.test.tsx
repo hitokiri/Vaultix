@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { renderWithProviders } from "../test/renderWithProviders";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UpdateBanner } from "./UpdateBanner";
 
@@ -10,7 +11,7 @@ describe("UpdateBanner", () => {
   it("offers install and dismiss when an update is available", () => {
     const onInstall = vi.fn();
     const onDismiss = vi.fn();
-    render(
+    renderWithProviders(
       <UpdateBanner
         phase="available"
         version="0.2.0"
@@ -28,7 +29,7 @@ describe("UpdateBanner", () => {
   });
 
   it("shows the download percentage when the total size is known", () => {
-    render(
+    renderWithProviders(
       <UpdateBanner
         phase="downloading"
         version="0.2.0"
@@ -43,7 +44,7 @@ describe("UpdateBanner", () => {
   });
 
   it("shows an indeterminate download state without progress data", () => {
-    render(
+    renderWithProviders(
       <UpdateBanner phase="downloading" version="0.2.0" onInstall={noop} onDismiss={noop} onOpenReleases={noop} />,
     );
 
@@ -51,7 +52,7 @@ describe("UpdateBanner", () => {
   });
 
   it("shows the installing state", () => {
-    render(
+    renderWithProviders(
       <UpdateBanner phase="installing" version="0.2.0" onInstall={noop} onDismiss={noop} onOpenReleases={noop} />,
     );
 
@@ -61,7 +62,7 @@ describe("UpdateBanner", () => {
   it("shows the error with the message and the manual download fallback", () => {
     const onDismiss = vi.fn();
     const onOpenReleases = vi.fn();
-    render(
+    renderWithProviders(
       <UpdateBanner
         phase="error"
         version="0.2.0"

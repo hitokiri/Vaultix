@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Layers, ShieldCheck, Star, Vault } from "lucide-react";
 import type { Category, CategoryId, Template, VaultEntry } from "../types";
+import { useI18n } from "../lib/i18n";
 import { Icon } from "./Icon";
 
 type CategoryFilter = CategoryId | "all" | "favorites";
@@ -14,6 +15,9 @@ interface SidebarProps {
   onSelectCategory: (category: CategoryFilter) => void;
   onSelectTag: (tag: string | null) => void;
   onOpenTemplates: () => void;
+  appVersion: string;
+  checkingUpdate: boolean;
+  onCheckForUpdates: () => void;
 }
 
 export function Sidebar({
@@ -25,7 +29,12 @@ export function Sidebar({
   onSelectCategory,
   onSelectTag,
   onOpenTemplates,
+  appVersion,
+  checkingUpdate,
+  onCheckForUpdates,
 }: SidebarProps) {
+  const { t } = useI18n();
+
   const categoryCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const entry of entries) {
@@ -60,11 +69,11 @@ export function Sidebar({
         </span>
         <div>
           <strong className="brand-name">Vaultix</strong>
-          <span className="brand-sub">Bóveda personal</span>
+          <span className="brand-sub">{t("Bóveda personal")}</span>
         </div>
       </div>
 
-      <nav className="sidebar-nav" aria-label="Navegación del vault">
+      <nav className="sidebar-nav" aria-label={t("Navegación del vault")}>
         <div className="nav-group">
           <button
             type="button"
@@ -72,7 +81,7 @@ export function Sidebar({
             onClick={() => onSelectCategory("all")}
           >
             <ShieldCheck size={17} aria-hidden="true" />
-            <span className="nav-label">Todos</span>
+            <span className="nav-label">{t("Todos")}</span>
             <span className="nav-count">{entries.length}</span>
           </button>
           <button
@@ -81,13 +90,13 @@ export function Sidebar({
             onClick={() => onSelectCategory("favorites")}
           >
             <Star size={17} aria-hidden="true" />
-            <span className="nav-label">Favoritos</span>
+            <span className="nav-label">{t("Favoritos")}</span>
             <span className="nav-count">{favoritesCount}</span>
           </button>
         </div>
 
         <div className="nav-group">
-          <span className="nav-heading">Categorías</span>
+          <span className="nav-heading">{t("Categorías")}</span>
           {categories.map((category) => (
             <button
               type="button"
@@ -96,7 +105,7 @@ export function Sidebar({
               onClick={() => onSelectCategory(category.id)}
             >
               <Icon name={category.icon} size={17} />
-              <span className="nav-label">{category.label}</span>
+              <span className="nav-label">{t(category.label)}</span>
               <span className="nav-count">{categoryCounts.get(category.id) ?? 0}</span>
             </button>
           ))}
@@ -104,7 +113,7 @@ export function Sidebar({
 
         {tagCounts.length ? (
           <div className="nav-group">
-            <span className="nav-heading">Etiquetas</span>
+            <span className="nav-heading">{t("Etiquetas")}</span>
             <div className="tag-cloud">
               {tagCounts.map(([tag, count]) => (
                 <button
@@ -125,10 +134,15 @@ export function Sidebar({
       <div className="sidebar-footer">
         <button type="button" className="sidebar-action" onClick={onOpenTemplates}>
           <Layers size={16} aria-hidden="true" />
-          Plantillas
+          {t("Plantillas")}
           <span className="nav-count">{templates.length}</span>
         </button>
-        <p className="sidebar-note">Fase 0 · datos mock · KDBX 4.1</p>
+        <p className="sidebar-note">
+          <button type="button" className="sidebar-link" onClick={onCheckForUpdates} disabled={checkingUpdate}>
+            {checkingUpdate ? t("Buscando actualizaciones…") : t("Buscar actualizaciones")}
+          </button>
+          {appVersion ? <span> · v{appVersion}</span> : null}
+        </p>
       </div>
     </aside>
   );

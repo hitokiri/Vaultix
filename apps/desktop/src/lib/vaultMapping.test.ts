@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BUILTIN_TEMPLATES, getTemplate } from "../data/templates";
-import type { VaultEntry } from "../types";
+import type { Template, VaultEntry } from "../types";
 import type { RpcEntry, RpcField } from "./tauri";
 import { entryToWrites, mapRpcEntry, mapRpcEntries } from "./vaultMapping";
 
@@ -97,6 +97,47 @@ describe("mapRpcEntry", () => {
     expect(mapRpcEntry(rpcEntry({ fields: [field("ssid", "MiRed"), field("password", "x", true)] })).templateId).toBe(
       "wifi",
     );
+    expect(mapRpcEntry(rpcEntry({ fields: [field("bssid", "00:11:22")] })).templateId).toBe("wifi");
+    expect(
+      mapRpcEntry(rpcEntry({ fields: [field("host", "ana.dev"), field("privateKey", "KEY", true)] })).templateId,
+    ).toBe("ssh-key");
+    expect(mapRpcEntry(rpcEntry({ fields: [field("codes", "abc-123", true)] })).templateId).toBe("recovery-codes");
+    expect(
+      mapRpcEntry(rpcEntry({ fields: [field("engine", "PostgreSQL"), field("host", "db.local")] })).templateId,
+    ).toBe("database");
+    expect(mapRpcEntry(rpcEntry({ fields: [field("licenseKey", "XX-99", true)] })).templateId).toBe(
+      "software-license",
+    );
+  });
+
+  it("clasifica como personalizados los campos que la plantilla no conoce", () => {
+    const entry = mapRpcEntry(
+      rpcEntry({
+        templateId: "login",
+        fields: [field("UserName", "ana"), field("saldo", "1234", true)],
+      }),
+    );
+
+    expect(entry.fields).toEqual({ username: "ana", saldo: "1234" });
+    expect(entry.extraFields).toEqual([
+      { key: "saldo", label: "Saldo", kind: "secret", sensitive: true, section: "Campos personalizados" },
+    ]);
+  });
+
+  it("respeta los templateId de plantillas personalizadas recibidas", () => {
+    const custom: Template = {
+      ...getTemplate(BUILTIN_TEMPLATES, "custom"),
+      id: "inversion",
+      name: "Cuenta de inversión",
+      sections: [{ title: "Datos", fields: [{ key: "saldo", label: "Saldo", kind: "text" }] }],
+    };
+    const entry = mapRpcEntry(
+      rpcEntry({ templateId: "inversion", fields: [field("saldo", "9")] }),
+      [...BUILTIN_TEMPLATES, custom],
+    );
+
+    expect(entry.templateId).toBe("inversion");
+    expect(entry.extraFields).toEqual([]);
   });
 
   it("transporta favoritos, etiquetas, fecha de actualización y vencimiento", () => {

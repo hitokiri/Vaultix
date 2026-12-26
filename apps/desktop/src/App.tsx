@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Cloud, Lock, RefreshCw, Search, X } from "lucide-react";
+import { getVersion } from "@tauri-apps/api/app";
+import { Cloud, Languages, Lock, Moon, RefreshCw, Search, Sun, X } from "lucide-react";
 import type { CategoryId, Template, VaultData, VaultEntry } from "./types";
 import { BUILTIN_TEMPLATES, CATEGORIES, getAllFields, getTemplate } from "./data/templates";
 import { createEntry } from "./data/mockVault";
@@ -17,6 +18,8 @@ import type { RpcEntry } from "./lib/tauri";
 import { entryToWrites, mapRpcEntry, mapRpcEntries } from "./lib/vaultMapping";
 import { checkForUpdate, installUpdate, openReleasePage, restartApp } from "./lib/updater";
 import type { Update, UpdateProgress } from "./lib/updater";
+import { useI18n } from "./lib/i18n";
+import { useTheme } from "./lib/theme";
 import { Sidebar } from "./components/Sidebar";
 import { EntryList } from "./components/EntryList";
 import { EntryDetail } from "./components/EntryDetail";
@@ -43,6 +46,8 @@ const SECRET_SEARCH_KINDS = new Set(["password", "secret", "cvv", "pin", "privat
 const EMPTY_VAULT: VaultData = { name: "", entries: [], templates: BUILTIN_TEMPLATES };
 
 export default function App() {
+  const { t, lang, setLanguage } = useI18n();
+  const { theme, toggleTheme } = useTheme();
   const [vault, setVault] = useState<VaultData>(EMPTY_VAULT);
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>("all");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
@@ -59,6 +64,8 @@ export default function App() {
   const [updatePhase, setUpdatePhase] = useState<UpdatePhase | null>(null);
   const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
+  const [appVersion, setAppVersion] = useState("");
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -81,6 +88,20 @@ export default function App() {
         setUpdatePhase("available");
       }
     });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getVersion()
+      .then((version) => {
+        if (!cancelled) setAppVersion(version);
+      })
+      .catch(() => {
+        if (!cancelled) setAppVersion("dev");
+      });
     return () => {
       cancelled = true;
     };
@@ -231,22 +252,22 @@ export default function App() {
 
     const rpc = await realUpdate(id, updated);
     if (!rpc) return;
-    replaceEntry(mapRpcEntry(rpc));
-    showToast(target.favorite ? "Quitado de favoritos" : "Agregado a favoritos");
+    replaceEntry(mapRpcEntry(rpc, vault.templates));
+    showToast(target.favorite ? t("Quitado de favoritos") : t("Agregado a favoritos"));
   }
 
   async function handleSaveEntry(updated: VaultEntry) {
     const rpc = await realUpdate(updated.id, updated);
     if (!rpc) return;
-    replaceEntry(mapRpcEntry(rpc));
+    replaceEntry(mapRpcEntry(rpc, vault.templates));
     setSelectedId(updated.id);
-    showToast("Cambios guardados");
+    showToast(t("Cambios guardados"));
   }
 
   async function handleDeleteEntry(id: string) {
     const target = vault.entries.find((entry) => entry.id === id);
     if (!target) return;
-    if (!window.confirm(`¿Eliminar “${target.title}”? Esta acción no se puede deshacer.`)) return;
+    if (!window.confirm(t("¿Eliminar “{title}”? Esta acción no se puede deshacer.", { title: target.title }))) return;
 
     try {
       await entryDelete(id);
@@ -259,7 +280,7 @@ export default function App() {
     if (selectedId === id) {
       setSelectedId(remaining[0]?.id ?? null);
     }
-    showToast("Entrada eliminada");
+    showToast(t("Entrada eliminada"));
   }
 
   async function handleCreateEntry(templateId: string, title: string) {
@@ -271,19 +292,19 @@ export default function App() {
       showToast(errorMessage(error), "info");
       return;
     }
-    const created = mapRpcEntry(rpc);
+    const created = mapRpcEntry(rpc, vault.templates);
     setVault((current) => ({ ...current, entries: [created, ...current.entries] }));
     setSelectedCategory("all");
     setSelectedTag(null);
     setSearch("");
     setSelectedId(created.id);
     setShowNewEntry(false);
-    showToast("Entrada creada");
+    showToast(t("Entrada creada"));
   }
 
   function handleCreateTemplate(template: Template) {
     setVault((current) => ({ ...current, templates: [...current.templates, template] }));
-    showToast(`Plantilla “${template.name}” creada`);
+    showToast(t("Plantilla “{name}” creada", { name: template.name }));
   }
 
   function handleCopy(label: string, value: string) {
@@ -291,7 +312,7 @@ export default function App() {
       void navigator.clipboard.writeText(value).catch(() => undefined);
     }
     setCopiedKey(label);
-    showToast(`${label} copiado`);
+    showToast(t("{label} copiado", { label: t(label) }));
   }
 
   function handleSync() {
@@ -301,8 +322,21 @@ export default function App() {
     window.setTimeout(() => {
       setSyncing(false);
       setSyncStatus("Sincronizado · LAN");
-      showToast("Vault sincronizado (simulado)", "info");
+      showToast(t("Vault sincronizado (simulado)"), "info");
     }, 900);
+  }
+
+  async function handleCheckForUpdates() {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    const found = await checkForUpdate();
+    setCheckingUpdate(false);
+    if (found) {
+      setUpdate(found);
+      setUpdatePhase("available");
+    } else {
+      showToast(t("No hay versiones nuevas por ahora"), "info");
+    }
   }
 
   async function handleInstallUpdate() {
@@ -340,6 +374,9 @@ export default function App() {
         onSelectCategory={handleSelectCategory}
         onSelectTag={handleSelectTag}
         onOpenTemplates={() => setShowTemplates(true)}
+        appVersion={appVersion}
+        checkingUpdate={checkingUpdate}
+        onCheckForUpdates={() => void handleCheckForUpdates()}
       />
 
       <div className="workspace">
@@ -351,11 +388,11 @@ export default function App() {
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar por título, etiqueta o campo…"
-              aria-label="Buscar en el vault"
+              placeholder={t("Buscar por título, etiqueta o campo…")}
+              aria-label={t("Buscar en el vault")}
             />
             {search ? (
-              <button type="button" className="search-clear" onClick={() => setSearch("")} aria-label="Limpiar búsqueda">
+              <button type="button" className="search-clear" onClick={() => setSearch("")} aria-label={t("Limpiar búsqueda")}>
                 <X size={15} />
               </button>
             ) : (
@@ -366,15 +403,33 @@ export default function App() {
           <div className="topbar-actions">
             <span className="sync-status">
               <Cloud size={15} aria-hidden="true" />
-              {syncStatus}
+              {t(syncStatus)}
             </span>
             <button type="button" className="ghost-button small" onClick={handleSync} disabled={syncing}>
               <RefreshCw size={15} className={syncing ? "spin" : undefined} aria-hidden="true" />
-              Sincronizar
+              {t("Sincronizar")}
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => setLanguage(lang === "es" ? "en" : "es")}
+              aria-label={t("Idioma")}
+              title={`${t("Idioma")}: ${lang.toUpperCase()}`}
+            >
+              <Languages size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={toggleTheme}
+              aria-label={t("Tema")}
+              title={theme === "dark" ? t("Cambiar a tema claro") : t("Cambiar a tema oscuro")}
+            >
+              {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
             </button>
             <button type="button" className="ghost-button small" onClick={() => void handleLock()}>
               <Lock size={15} aria-hidden="true" />
-              Bloquear
+              {t("Bloquear")}
             </button>
           </div>
         </header>
@@ -412,6 +467,7 @@ export default function App() {
               <EntryDetail
                 entry={selectedEntry}
                 template={selectedTemplate}
+                templates={vault.templates}
                 copiedKey={copiedKey}
                 onCopy={handleCopy}
                 onSave={handleSaveEntry}
@@ -424,10 +480,10 @@ export default function App() {
                 <span className="empty-detail-icon">
                   <Search size={26} aria-hidden="true" />
                 </span>
-                <strong>Nada seleccionado</strong>
-                <p>Elegí una entrada de la lista o creá una nueva.</p>
+                <strong>{t("Nada seleccionado")}</strong>
+                <p>{t("Elegí una entrada de la lista o creá una nueva.")}</p>
                 <button type="button" className="primary-button small" onClick={() => setShowNewEntry(true)}>
-                  Nueva entrada
+                  {t("Nueva entrada")}
                 </button>
               </div>
             )}

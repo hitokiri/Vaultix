@@ -7,6 +7,7 @@ import {
   getExpiryInfo,
 } from "../lib/format";
 import { getAllFields } from "../data/templates";
+import { useI18n } from "../lib/i18n";
 import { Icon } from "./Icon";
 
 interface EntryListProps {
@@ -21,7 +22,7 @@ interface EntryListProps {
 
 const SECRET_SUMMARY_KINDS = new Set(["password", "secret", "cvv", "pin", "privateKey", "totp"]);
 
-function summarizeValue(kind: string, value: string, sensitive: boolean | undefined): string {
+function summarizeValue(kind: string, value: string, sensitive: boolean | undefined, t: (key: string) => string): string {
   if (!value) return "";
   if (kind === "cardNumber") return formatCardNumber(value, false);
   if (sensitive || SECRET_SUMMARY_KINDS.has(kind)) {
@@ -36,7 +37,7 @@ function summarizeValue(kind: string, value: string, sensitive: boolean | undefi
     case "monthYear":
       return formatMonthYear(value);
     case "boolean":
-      return value === "true" ? "Sí" : "No";
+      return value === "true" ? t("Sí") : t("No");
     case "multiline":
     case "address":
       return value.split("\n")[0].slice(0, 44);
@@ -45,18 +46,18 @@ function summarizeValue(kind: string, value: string, sensitive: boolean | undefi
   }
 }
 
-function getSummary(entry: VaultEntry, template: Template): string {
+function getSummary(entry: VaultEntry, template: Template, t: (key: string) => string): string {
   const fields = getAllFields(entry, template);
   const parts: string[] = [];
   for (const key of template.summaryFields) {
     const def = fields.find((field) => field.key === key);
     const raw = entry.fields[key] ?? "";
     if (!def || !raw) continue;
-    const value = summarizeValue(def.kind, raw, def.sensitive);
+    const value = summarizeValue(def.kind, raw, def.sensitive, t);
     if (value) parts.push(value);
     if (parts.length === 2) break;
   }
-  return parts.join(" · ") || "Sin datos";
+  return parts.join(" · ");
 }
 
 export function EntryList({
@@ -68,16 +69,20 @@ export function EntryList({
   onToggleFavorite,
   onNewEntry,
 }: EntryListProps) {
+  const { t } = useI18n();
+
   return (
-    <section className="entry-list-panel" aria-label="Lista de entradas">
+    <section className="entry-list-panel" aria-label={t("Lista de entradas")}>
       <div className="list-header">
         <div>
-          <h2 className="list-heading">{heading}</h2>
-          <span className="list-count">{entries.length} {entries.length === 1 ? "entrada" : "entradas"}</span>
+          <h2 className="list-heading">{t(heading)}</h2>
+          <span className="list-count">
+            {entries.length} {entries.length === 1 ? t("entrada") : t("entradas")}
+          </span>
         </div>
         <button type="button" className="primary-button small" onClick={onNewEntry}>
           <Plus size={16} aria-hidden="true" />
-          Nueva
+          {t("Nueva")}
         </button>
       </div>
 
@@ -87,6 +92,7 @@ export function EntryList({
             const template = templates.find((item) => item.id === entry.templateId) ?? templates[templates.length - 1];
             const expiry = entry.expiresAt ? getExpiryInfo(entry.expiresAt) : null;
             const selected = selectedId === entry.id;
+            const summary = getSummary(entry, template, t) || t("Sin datos");
 
             return (
               <li className={`entry-item ${selected ? "selected" : ""}`} key={entry.id}>
@@ -105,11 +111,11 @@ export function EntryList({
                       {expiry && (expiry.tone === "danger" || expiry.tone === "warn") ? (
                         <span className={`entry-expiry pill pill-${expiry.tone}`}>
                           {expiry.tone === "danger" ? <AlertTriangle size={11} aria-hidden="true" /> : <Clock size={11} aria-hidden="true" />}
-                          {expiry.label}
+                          {t(expiry.label)}
                         </span>
                       ) : null}
                     </span>
-                    <span className="entry-summary">{getSummary(entry, template)}</span>
+                    <span className="entry-summary">{summary}</span>
                     {entry.tags.length ? (
                       <span className="entry-tags">
                         {entry.tags.map((tag) => (
@@ -123,8 +129,8 @@ export function EntryList({
                   type="button"
                   className={`entry-star ${entry.favorite ? "active" : ""}`}
                   onClick={() => onToggleFavorite(entry.id)}
-                  aria-label={entry.favorite ? `Quitar ${entry.title} de favoritos` : `Agregar ${entry.title} a favoritos`}
-                  title={entry.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
+                  aria-label={entry.favorite ? t("Quitar {title} de favoritos", { title: entry.title }) : t("Agregar {title} a favoritos", { title: entry.title })}
+                  title={entry.favorite ? t("Quitar de favoritos") : t("Agregar a favoritos")}
                 >
                   <Star size={15} fill={entry.favorite ? "currentColor" : "none"} />
                 </button>
@@ -137,11 +143,11 @@ export function EntryList({
           <span className="empty-list-icon">
             <Search size={24} aria-hidden="true" />
           </span>
-          <strong>Sin resultados</strong>
-          <p>Probá con otra búsqueda o cambiá el filtro.</p>
+          <strong>{t("Sin resultados")}</strong>
+          <p>{t("Probá con otra búsqueda o cambiá el filtro.")}</p>
           <button type="button" className="ghost-button" onClick={onNewEntry}>
             <Plus size={15} aria-hidden="true" />
-            Crear entrada
+            {t("Crear entrada")}
           </button>
         </div>
       )}

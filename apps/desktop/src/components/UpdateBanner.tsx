@@ -1,5 +1,6 @@
 import { Download, RefreshCw, X } from "lucide-react";
 import type { UpdateProgress } from "../lib/updater";
+import { useI18n } from "../lib/i18n";
 
 export type UpdatePhase = "available" | "downloading" | "installing" | "error";
 
@@ -22,6 +23,7 @@ export function UpdateBanner({
   onDismiss,
   onOpenReleases,
 }: UpdateBannerProps) {
+  const { t } = useI18n();
   const percent =
     progress && progress.totalBytes ? Math.round((progress.receivedBytes / progress.totalBytes) * 100) : null;
 
@@ -38,14 +40,18 @@ export function UpdateBanner({
       </span>
 
       <div className="update-banner-text">
-        {phase === "available" && <strong>Vaultix {version} está disponible</strong>}
+        {phase === "available" && <strong>{t("Vaultix {version} está disponible", { version })}</strong>}
         {phase === "downloading" && (
-          <strong>Descargando actualización{percent !== null ? `… ${percent}%` : "…"}</strong>
+          <strong>
+            {percent !== null
+              ? t("Descargando actualización… {percent}%", { percent })
+              : t("Descargando actualización…")}
+          </strong>
         )}
-        {phase === "installing" && <strong>Instalando… Vaultix se reiniciará en un momento</strong>}
+        {phase === "installing" && <strong>{t("Instalando… Vaultix se reiniciará en un momento")}</strong>}
         {phase === "error" && (
           <>
-            <strong>No se pudo instalar la actualización</strong>
+            <strong>{t("No se pudo instalar la actualización")}</strong>
             {message ? <span className="update-banner-message">{message}</span> : null}
           </>
         )}
@@ -60,17 +66,17 @@ export function UpdateBanner({
         {phase === "available" && (
           <button type="button" className="primary-button small" onClick={onInstall}>
             <Download size={15} aria-hidden="true" />
-            Descargar y reiniciar
+            {t("Descargar y reiniciar")}
           </button>
         )}
         {phase === "error" && (
           <button type="button" className="ghost-button small" onClick={onOpenReleases}>
-            Abrir descargas
+            {t("Abrir descargas")}
           </button>
         )}
         {(phase === "available" || phase === "error") && (
           <button type="button" className="ghost-button small" onClick={onDismiss}>
-            Después
+            {t("Después")}
           </button>
         )}
       </div>

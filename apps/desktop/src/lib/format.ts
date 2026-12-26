@@ -1,10 +1,16 @@
+let currentLocale = "es-AR";
+
+export function setFormatLocale(language: string) {
+  currentLocale = language === "en" ? "en-US" : "es-AR";
+}
+
 export function formatDate(value: string): string {
   if (!value) return "—";
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return value;
   const [, year, month, day] = match;
   const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-  return new Intl.DateTimeFormat("es-AR", {
+  return new Intl.DateTimeFormat(currentLocale, {
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -75,7 +81,7 @@ export function getExpiryInfo(value: string | undefined, now = new Date()): Expi
 export function formatRelativeDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("es-AR", {
+  return new Intl.DateTimeFormat(currentLocale, {
     day: "2-digit",
     month: "short",
     year: "numeric",

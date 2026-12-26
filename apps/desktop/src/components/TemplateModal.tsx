@@ -3,6 +3,7 @@ import { ArrowLeft, Layers, Plus, Trash2, X } from "lucide-react";
 import type { Category, CategoryId, FieldDef, FieldKind, Template, TemplateLayout } from "../types";
 import { fieldKindLabel } from "../lib/format";
 import { slugify, uniqueKey } from "../lib/id";
+import { useI18n } from "../lib/i18n";
 import { Icon } from "./Icon";
 
 interface TemplateModalProps {
@@ -61,6 +62,7 @@ function newDraftField(): DraftField {
 }
 
 export function TemplateModal({ templates, categories, onClose, onCreate }: TemplateModalProps) {
+  const { t } = useI18n();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -89,12 +91,12 @@ export function TemplateModal({ templates, categories, onClose, onCreate }: Temp
     event.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError("La plantilla necesita un nombre.");
+      setError(t("La plantilla necesita un nombre."));
       return;
     }
     const validFields = draftFields.filter((field) => field.label.trim());
     if (!validFields.length) {
-      setError("Agregá al menos un campo con nombre.");
+      setError(t("Agregá al menos un campo con nombre."));
       return;
     }
     const usedKeys = new Set<string>();
@@ -109,18 +111,18 @@ export function TemplateModal({ templates, categories, onClose, onCreate }: Temp
         sensitive,
         copyable: true,
         fullWidth: field.kind === "multiline" || field.kind === "privateKey" || field.kind === "address",
-        section: "Campos",
+        section: t("Campos"),
       };
     });
     const template: Template = {
       id: `custom-${slugify(trimmedName)}-${Date.now().toString(36)}`,
       name: trimmedName,
-      description: description.trim() || "Plantilla personalizada.",
+      description: description.trim() || t("Plantilla personalizada."),
       icon: "Shapes",
       category,
       layout,
       summaryFields: fields.slice(0, 2).map((field) => field.key),
-      sections: [{ title: "Campos", fields }],
+      sections: [{ title: t("Campos"), fields }],
     };
     onCreate(template);
     setCreating(false);
@@ -138,16 +140,16 @@ export function TemplateModal({ templates, categories, onClose, onCreate }: Temp
         <div className="modal-header">
           <div className="modal-title-row">
             {creating ? (
-              <button type="button" className="icon-button" onClick={() => setCreating(false)} aria-label="Volver a plantillas">
+              <button type="button" className="icon-button" onClick={() => setCreating(false)} aria-label={t("Volver a plantillas")}>
                 <ArrowLeft size={18} />
               </button>
             ) : null}
             <div>
-              <span className="eyebrow">{creating ? "Diseñador" : "Biblioteca"}</span>
-              <h2 id="templates-title">{creating ? "Nueva plantilla" : "Plantillas"}</h2>
+              <span className="eyebrow">{creating ? t("Diseñador") : t("Biblioteca")}</span>
+              <h2 id="templates-title">{creating ? t("Nueva plantilla") : t("Plantillas")}</h2>
             </div>
           </div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="Cerrar">
+          <button type="button" className="icon-button" onClick={onClose} aria-label={t("Cerrar")}>
             <X size={18} />
           </button>
         </div>
@@ -157,19 +159,19 @@ export function TemplateModal({ templates, categories, onClose, onCreate }: Temp
             <div className="modal-body template-form">
               <div className="template-form-grid">
                 <label className="edit-field" htmlFor="template-name">
-                  <span className="edit-label">Nombre</span>
+                  <span className="edit-label">{t("Nombre")}</span>
                   <input
                     id="template-name"
                     className="text-input"
                     value={name}
                     onChange={(event) => setName(event.target.value)}
-                    placeholder="Ej. Cuenta de inversión"
+                    placeholder={t("Ej. Cuenta de inversión")}
                     autoComplete="off"
                     autoFocus
                   />
                 </label>
                 <label className="edit-field" htmlFor="template-category">
-                  <span className="edit-label">Categoría</span>
+                  <span className="edit-label">{t("Categoría")}</span>
                   <select
                     id="template-category"
                     className="text-input"
@@ -178,13 +180,13 @@ export function TemplateModal({ templates, categories, onClose, onCreate }: Temp
                   >
                     {categories.map((item) => (
                       <option value={item.id} key={item.id}>
-                        {item.label}
+                        {t(item.label)}
                       </option>
                     ))}
                   </select>
                 </label>
                 <label className="edit-field" htmlFor="template-layout">
-                  <span className="edit-label">Vista</span>
+                  <span className="edit-label">{t("Vista")}</span>
                   <select
                     id="template-layout"
                     className="text-input"
@@ -193,33 +195,33 @@ export function TemplateModal({ templates, categories, onClose, onCreate }: Temp
                   >
                     {LAYOUTS.map((item) => (
                       <option value={item.value} key={item.value}>
-                        {item.label}
+                        {t(item.label)}
                       </option>
                     ))}
                   </select>
                 </label>
                 <label className="edit-field" htmlFor="template-description">
-                  <span className="edit-label">Descripción</span>
+                  <span className="edit-label">{t("Descripción")}</span>
                   <input
                     id="template-description"
                     className="text-input"
                     value={description}
                     onChange={(event) => setDescription(event.target.value)}
-                    placeholder="Qué datos guarda esta plantilla"
+                    placeholder={t("Qué datos guarda esta plantilla")}
                     autoComplete="off"
                   />
                 </label>
               </div>
 
               <div className="section-heading-row">
-                <h3 className="section-title">Campos</h3>
+                <h3 className="section-title">{t("Campos")}</h3>
                 <button
                   type="button"
                   className="ghost-button small"
                   onClick={() => setDraftFields((current) => [...current, newDraftField()])}
                 >
                   <Plus size={15} aria-hidden="true" />
-                  Agregar campo
+                  {t("Agregar campo")}
                 </button>
               </div>
 
@@ -233,19 +235,19 @@ export function TemplateModal({ templates, categories, onClose, onCreate }: Temp
                         className="text-input"
                         value={field.label}
                         onChange={(event) => updateDraftField(field.id, { label: event.target.value })}
-                        placeholder="Nombre del campo"
-                        aria-label={`Nombre del campo ${index + 1}`}
+                        placeholder={t("Nombre del campo")}
+                        aria-label={t("Nombre del campo {n}", { n: index + 1 })}
                         autoComplete="off"
                       />
                       <select
                         className="text-input"
                         value={field.kind}
                         onChange={(event) => updateDraftField(field.id, { kind: event.target.value as FieldKind })}
-                        aria-label={`Tipo del campo ${index + 1}`}
+                        aria-label={t("Tipo del campo {n}", { n: index + 1 })}
                       >
                         {TEMPLATE_FIELD_KINDS.map((kind) => (
                           <option value={kind} key={kind}>
-                            {fieldKindLabel(kind)}
+                            {t(fieldKindLabel(kind))}
                           </option>
                         ))}
                       </select>
@@ -256,13 +258,13 @@ export function TemplateModal({ templates, categories, onClose, onCreate }: Temp
                           disabled={SECRET_KINDS.has(field.kind)}
                           onChange={(event) => updateDraftField(field.id, { sensitive: event.target.checked })}
                         />
-                        <span>Sensible</span>
+                        <span>{t("Sensible")}</span>
                       </label>
                       <button
                         type="button"
                         className="icon-button danger"
                         onClick={() => removeDraftField(field.id)}
-                        aria-label={`Eliminar campo ${index + 1}`}
+                        aria-label={t("Eliminar campo {n}", { n: index + 1 })}
                         disabled={draftFields.length === 1}
                       >
                         <Trash2 size={15} />
@@ -274,17 +276,17 @@ export function TemplateModal({ templates, categories, onClose, onCreate }: Temp
 
               {error ? <p className="form-error">{error}</p> : null}
               <p className="modal-hint">
-                La vista principal, la edición y la lista se generan automáticamente a partir de estos campos.
+                {t("La vista principal, la edición y la lista se generan automáticamente a partir de estos campos.")}
               </p>
             </div>
 
             <div className="modal-actions">
               <button type="button" className="ghost-button" onClick={() => setCreating(false)}>
-                Cancelar
+                {t("Cancelar")}
               </button>
               <button type="submit" className="primary-button">
                 <Plus size={16} aria-hidden="true" />
-                Crear plantilla
+                {t("Crear plantilla")}
               </button>
             </div>
           </form>
@@ -301,12 +303,15 @@ export function TemplateModal({ templates, categories, onClose, onCreate }: Temp
                         <span className="template-option-icon">
                           <Icon name={template.icon} size={19} />
                         </span>
-                        <span className="pill pill-neutral">{category?.label ?? template.category}</span>
+                        <span className="pill pill-neutral">{category ? t(category.label) : template.category}</span>
                       </div>
-                      <strong>{template.name}</strong>
-                      <p>{template.description}</p>
+                      <strong>{t(template.name)}</strong>
+                      <p>{t(template.description)}</p>
                       <span className="template-card-meta">
-                        {fieldCount} campos · vista {LAYOUTS.find((item) => item.value === template.layout)?.label ?? template.layout}
+                        {t("{n} campos · vista {layout}", {
+                          n: fieldCount,
+                          layout: t(LAYOUTS.find((item) => item.value === template.layout)?.label ?? template.layout),
+                        })}
                       </span>
                     </article>
                   );
@@ -316,11 +321,11 @@ export function TemplateModal({ templates, categories, onClose, onCreate }: Temp
             <div className="modal-actions">
               <span className="modal-footer-note">
                 <Layers size={15} aria-hidden="true" />
-                {templates.length} plantillas disponibles
+                {t("{n} plantillas disponibles", { n: templates.length })}
               </span>
               <button type="button" className="primary-button" onClick={() => setCreating(true)}>
                 <Plus size={16} aria-hidden="true" />
-                Nueva plantilla
+                {t("Nueva plantilla")}
               </button>
             </div>
           </>

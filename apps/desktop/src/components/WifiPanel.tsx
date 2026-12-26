@@ -1,7 +1,8 @@
+import { Download, Loader2, Wifi } from "lucide-react";
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Download, Loader2, Wifi } from "lucide-react";
 import type { VaultEntry } from "../types";
+import { useI18n } from "../lib/i18n";
 import { buildWifiQrPayload } from "../lib/wifiQr";
 
 interface WifiPanelProps {
@@ -10,6 +11,7 @@ interface WifiPanelProps {
 }
 
 export function WifiPanel({ entry, onConnectWifi }: WifiPanelProps) {
+  const { t } = useI18n();
   const payload = buildWifiQrPayload(entry.fields);
   const [svg, setSvg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,29 +57,29 @@ export function WifiPanel({ entry, onConnectWifi }: WifiPanelProps) {
 
   return (
     <section className="detail-section wifi-section">
-      <h2 className="section-title">Compartir y conectar</h2>
+      <h2 className="section-title">{t("Compartir y conectar")}</h2>
       {payload ? (
         <div className="wifi-panel">
           <div
             className="wifi-qr"
             role="img"
-            aria-label={`Código QR para configurar la red ${entry.fields.ssid}`}
+            aria-label={t("Código QR para configurar la red {ssid}", { ssid: entry.fields.ssid })}
             dangerouslySetInnerHTML={{ __html: svg ?? "" }}
           />
           <div className="wifi-panel-info">
             <p className="wifi-panel-copy">
-              Escaneá este QR desde el teléfono para agregar la red automáticamente.
+              {t("Escaneá este QR desde el teléfono para agregar la red automáticamente.")}
             </p>
             <div className="wifi-panel-actions">
               {onConnectWifi ? (
                 <button type="button" className="primary-button small" onClick={() => void handleConnect()} disabled={busy}>
                   {busy ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Wifi size={15} aria-hidden="true" />}
-                  Conectar este equipo
+                  {t("Conectar este equipo")}
                 </button>
               ) : null}
               <button type="button" className="ghost-button small" onClick={handleDownload} disabled={!svg}>
                 <Download size={15} aria-hidden="true" />
-                Descargar QR
+                {t("Descargar QR")}
               </button>
             </div>
             {error ? (
@@ -88,7 +90,7 @@ export function WifiPanel({ entry, onConnectWifi }: WifiPanelProps) {
           </div>
         </div>
       ) : (
-        <p className="empty-hint">Agregá el SSID de la red para generar el QR de configuración.</p>
+        <p className="empty-hint">{t("Agregá el SSID de la red para generar el QR de configuración.")}</p>
       )}
     </section>
   );

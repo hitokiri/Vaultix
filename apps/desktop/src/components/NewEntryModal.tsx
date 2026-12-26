@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, X } from "lucide-react";
 import type { Template } from "../types";
+import { useI18n } from "../lib/i18n";
 import { Icon } from "./Icon";
 
 interface NewEntryModalProps {
@@ -10,6 +11,7 @@ interface NewEntryModalProps {
 }
 
 export function NewEntryModal({ templates, onClose, onCreate }: NewEntryModalProps) {
+  const { t } = useI18n();
   const [templateId, setTemplateId] = useState(templates[0]?.id ?? "login");
   const [title, setTitle] = useState("");
   const selected = templates.find((template) => template.id === templateId) ?? templates[0];
@@ -25,7 +27,7 @@ export function NewEntryModal({ templates, onClose, onCreate }: NewEntryModalPro
   function submit(event: FormEvent) {
     event.preventDefault();
     const trimmed = title.trim();
-    onCreate(templateId, trimmed || selected.name);
+    onCreate(templateId, trimmed || (selected ? t(selected.name) : ""));
   }
 
   return (
@@ -33,10 +35,10 @@ export function NewEntryModal({ templates, onClose, onCreate }: NewEntryModalPro
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="new-entry-title">
         <div className="modal-header">
           <div>
-            <span className="eyebrow">Nueva entrada</span>
-            <h2 id="new-entry-title">Elegí una plantilla</h2>
+            <span className="eyebrow">{t("Nueva entrada")}</span>
+            <h2 id="new-entry-title">{t("Elegí una plantilla")}</h2>
           </div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="Cerrar">
+          <button type="button" className="icon-button" onClick={onClose} aria-label={t("Cerrar")}>
             <X size={18} />
           </button>
         </div>
@@ -55,8 +57,8 @@ export function NewEntryModal({ templates, onClose, onCreate }: NewEntryModalPro
                   <Icon name={template.icon} size={18} />
                 </span>
                 <span className="template-option-text">
-                  <strong>{template.name}</strong>
-                  <span>{template.description}</span>
+                  <strong>{t(template.name)}</strong>
+                  <span>{t(template.description)}</span>
                 </span>
               </button>
             ))}
@@ -64,31 +66,34 @@ export function NewEntryModal({ templates, onClose, onCreate }: NewEntryModalPro
 
           <div className="modal-body">
             <label className="edit-field field-full" htmlFor="new-entry-name">
-              <span className="edit-label">Título</span>
+              <span className="edit-label">{t("Título")}</span>
               <input
                 id="new-entry-name"
                 className="text-input"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
-                placeholder={selected?.name ?? "Nueva entrada"}
+                placeholder={selected ? t(selected.name) : t("Nueva entrada")}
                 autoComplete="off"
                 autoFocus
               />
             </label>
             {selected ? (
               <p className="modal-hint">
-                Se creará con la plantilla <strong>{selected.name}</strong> ({selected.sections.flatMap((section) => section.fields).length} campos base). Después podés agregar campos personalizados.
+                {t("Se creará con la plantilla {name} ({count} campos base). Después podés agregar campos personalizados.", {
+                  name: t(selected.name),
+                  count: selected.sections.flatMap((section) => section.fields).length,
+                })}
               </p>
             ) : null}
           </div>
 
           <div className="modal-actions">
             <button type="button" className="ghost-button" onClick={onClose}>
-              Cancelar
+              {t("Cancelar")}
             </button>
             <button type="submit" className="primary-button">
               <Plus size={16} aria-hidden="true" />
-              Crear entrada
+              {t("Crear entrada")}
             </button>
           </div>
         </form>

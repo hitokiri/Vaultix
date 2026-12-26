@@ -3,6 +3,7 @@ import { Pencil, Star, Clock } from "lucide-react";
 import type { Template, VaultEntry } from "../types";
 import { CATEGORIES } from "../data/templates";
 import { formatRelativeDate, getExpiryInfo } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 import { Icon } from "./Icon";
 import { EntryHero, HERO_KEYS } from "./EntryHero";
 import { FieldValue } from "./FieldValue";
@@ -12,6 +13,7 @@ import { WifiPanel } from "./WifiPanel";
 interface EntryDetailProps {
   entry: VaultEntry;
   template: Template;
+  templates: Template[];
   copiedKey: string | null;
   onCopy: (label: string, value: string) => void;
   onSave: (entry: VaultEntry) => void;
@@ -23,6 +25,7 @@ interface EntryDetailProps {
 export function EntryDetail({
   entry,
   template,
+  templates,
   copiedKey,
   onCopy,
   onSave,
@@ -30,6 +33,7 @@ export function EntryDetail({
   onToggleFavorite,
   onConnectWifi,
 }: EntryDetailProps) {
+  const { t } = useI18n();
   const [editing, setEditing] = useState(false);
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
 
@@ -51,7 +55,7 @@ export function EntryDetail({
     return (
       <EntryEdit
         entry={entry}
-        template={template}
+        templates={templates}
         onSave={(updated) => {
           onSave(updated);
           setEditing(false);
@@ -82,22 +86,22 @@ export function EntryDetail({
           <span className="detail-type-icon">
             <Icon name={template.icon} size={17} />
           </span>
-          <span>{template.name}</span>
-          {category ? <span className="detail-category">· {category.label}</span> : null}
+          <span>{t(template.name)}</span>
+          {category ? <span className="detail-category">· {t(category.label)}</span> : null}
         </div>
         <div className="detail-topbar-actions">
           <button
             type="button"
             className={`icon-button ${entry.favorite ? "star-active" : ""}`}
             onClick={() => onToggleFavorite(entry.id)}
-            aria-label={entry.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
-            title={entry.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
+            aria-label={entry.favorite ? t("Quitar de favoritos") : t("Agregar a favoritos")}
+            title={entry.favorite ? t("Quitar de favoritos") : t("Agregar a favoritos")}
           >
             <Star size={18} fill={entry.favorite ? "currentColor" : "none"} />
           </button>
           <button type="button" className="ghost-button" onClick={() => setEditing(true)}>
             <Pencil size={15} aria-hidden="true" />
-            Editar
+            {t("Editar")}
           </button>
         </div>
       </div>
@@ -112,11 +116,11 @@ export function EntryDetail({
           ))}
           <span className="detail-updated">
             <Clock size={13} aria-hidden="true" />
-            Actualizado {formatRelativeDate(entry.updatedAt)}
+            {t("Actualizado {date}", { date: formatRelativeDate(entry.updatedAt) })}
           </span>
           {expiry && template.layout !== "certificate" ? (
             <span className={`pill pill-${expiry.tone}`}>
-              {expiry.tone === "danger" ? "Vencido" : expiry.tone === "warn" ? "Vence pronto" : "Vigente"}
+              {t(expiry.label)}
             </span>
           ) : null}
         </div>
@@ -138,7 +142,7 @@ export function EntryDetail({
 
         {sections.map((section) => (
           <section className="detail-section" key={section.title}>
-            <h2 className="section-title">{section.title}</h2>
+            <h2 className="section-title">{t(section.title)}</h2>
             <div className="field-grid">
               {section.fields.map((field) => (
                 <FieldValue
@@ -158,7 +162,7 @@ export function EntryDetail({
         {entry.extraFields.length ? (
           <section className="detail-section custom-section">
             <div className="section-heading-row">
-              <h2 className="section-title">Campos personalizados</h2>
+              <h2 className="section-title">{t("Campos personalizados")}</h2>
               <span className="section-count">{entry.extraFields.length}</span>
             </div>
             <div className="field-grid">
@@ -178,7 +182,7 @@ export function EntryDetail({
         ) : null}
 
         {!sections.length && !entry.extraFields.length && !hasHero ? (
-          <p className="empty-hint">Esta entrada no tiene campos todavía. Editá para agregar información.</p>
+          <p className="empty-hint">{t("Esta entrada no tiene campos todavía. Editá para agregar información.")}</p>
         ) : null}
       </div>
     </div>

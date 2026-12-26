@@ -1,4 +1,4 @@
-import { BUILTIN_TEMPLATES, getAllFields } from "../data/templates";
+import { BUILTIN_TEMPLATES, getAllFields, getTemplate, getTemplateFields } from "../data/templates";
 import type { FieldDef, Template, VaultEntry } from "../types";
 import type { EntryWrites, RpcEntry, RpcField } from "./tauri";
 
@@ -20,11 +20,6 @@ const STANDARD_FIELD_MAP: Record<string, string> = {
   KPEX_PASSKEY_TRANSPORTS: "transports",
 };
 
-/** Las claves en camelCase ya son claves del frontend (entradas creadas por Vaultix). */
-function isFrontendKey(key: string): boolean {
-  return /^[a-z][a-zA-Z0-9]*$/.test(key);
-}
-
 function humanizeKey(key: string): string {
   return key
     .split(/[_\s]+/)
@@ -33,42 +28,55 @@ function humanizeKey(key: string): string {
 }
 
 function inferTemplateId(fields: Record<string, string>): string {
+  if (fields.ssid || fields.bssid) return "wifi";
+  if (fields.cardNumber || fields.cardholder || fields.cvv) return "credit-card";
+  if ((fields.privateKey || fields.publicKey) && (fields.host || fields.keyType)) return "ssh-key";
   if (fields.relyingParty || fields.credentialId || fields.userHandle || fields.publicKey || fields.privateKey) {
     return "passkey";
   }
-  if (fields.cardNumber || fields.cardholder || fields.cvv) return "credit-card";
-  if (fields.ssid) return "wifi";
+  if (fields.codes) return "recovery-codes";
+  if (fields.engine || fields.database || fields.connectionString) return "database";
+  if (fields.licenseKey) return "software-license";
   if (fields.content) return "secure-note";
   return "login";
 }
 
-function isBuiltinTemplate(id: string): boolean {
-  return BUILTIN_TEMPLATES.some((template) => template.id === id);
+function isKnownTemplate(id: string, templates: Template[]): boolean {
+  return templates.some((template) => template.id === id);
 }
 
-export function mapRpcEntry(rpc: RpcEntry): VaultEntry {
+/**
+ * Convierte una entrada del backend al modelo de la UI.
+ * Los campos que la plantilla resuelta no conoce (aunque su clave sea camelCase)
+ * se devuelven como campos personalizados para que nunca queden invisibles.
+ */
+export function mapRpcEntry(rpc: RpcEntry, templates: Template[] = BUILTIN_TEMPLATES): VaultEntry {
   const fields: Record<string, string> = {};
-  const extraFields: FieldDef[] = [];
+  const protectedKeys = new Set<string>();
 
   for (const field of rpc.fields) {
-    const mapped = STANDARD_FIELD_MAP[field.key] ?? (isFrontendKey(field.key) ? field.key : null);
-    if (mapped && !(mapped in fields)) {
-      fields[mapped] = field.value;
-      continue;
-    }
-    extraFields.push({
-      key: field.key,
-      label: humanizeKey(field.key),
-      kind: field.protected ? "secret" : "text",
-      sensitive: field.protected,
-      section: "Campos personalizados",
-    });
-    if (!(field.key in fields)) {
-      fields[field.key] = field.value;
-    }
+    const key = STANDARD_FIELD_MAP[field.key] ?? field.key;
+    if (key in fields) continue;
+    fields[key] = field.value;
+    if (field.protected) protectedKeys.add(key);
   }
 
-  const templateId = rpc.templateId && isBuiltinTemplate(rpc.templateId) ? rpc.templateId : inferTemplateId(fields);
+  const templateId =
+    rpc.templateId && isKnownTemplate(rpc.templateId, templates) ? rpc.templateId : inferTemplateId(fields);
+  const templateKeys = new Set(getTemplateFields(getTemplate(templates, templateId)).map((field) => field.key));
+
+  const extraFields: FieldDef[] = [];
+  for (const key of Object.keys(fields)) {
+    if (templateKeys.has(key) || key === "expiresAt") continue;
+    const sensitive = protectedKeys.has(key);
+    extraFields.push({
+      key,
+      label: humanizeKey(key),
+      kind: sensitive ? "secret" : "text",
+      sensitive,
+      section: "Campos personalizados",
+    });
+  }
 
   const entry: VaultEntry = {
     id: rpc.id,
@@ -84,8 +92,8 @@ export function mapRpcEntry(rpc: RpcEntry): VaultEntry {
   return entry;
 }
 
-export function mapRpcEntries(entries: RpcEntry[]): VaultEntry[] {
-  return entries.map(mapRpcEntry);
+export function mapRpcEntries(entries: RpcEntry[], templates: Template[] = BUILTIN_TEMPLATES): VaultEntry[] {
+  return entries.map((entry) => mapRpcEntry(entry, templates));
 }
 
 /** Mapeo inverso: claves del frontend a claves estándar de KeePass (interop). */

@@ -8,6 +8,7 @@ import {
   maskTotp,
   mockTotpCode,
 } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 
 interface FieldValueProps {
   field: FieldDef;
@@ -31,7 +32,8 @@ function copyValue(field: FieldDef, value: string): string {
 }
 
 function renderValue(field: FieldDef, value: string, revealed: boolean, secret: boolean) {
-  if (!value) return <span className="field-empty">Sin valor</span>;
+  const { t } = useI18n();
+  if (!value) return <span className="field-empty">{t("Sin valor")}</span>;
 
   if (secret && !revealed) {
     if (field.kind === "cardNumber") return <span className="mono">{formatCardNumber(value, false)}</span>;
@@ -49,7 +51,7 @@ function renderValue(field: FieldDef, value: string, revealed: boolean, secret: 
       return (
         <span className="totp-value">
           <span className="mono">{mockTotpCode(value)}</span>
-          <span className="totp-ring" aria-label="Código temporal">30s</span>
+          <span className="totp-ring" aria-label={t("Código temporal")}>30s</span>
         </span>
       );
     case "password":
@@ -86,7 +88,7 @@ function renderValue(field: FieldDef, value: string, revealed: boolean, secret: 
     case "address":
       return <span className="field-multiline">{value}</span>;
     case "boolean":
-      return <span className={`pill ${value === "true" ? "pill-ok" : "pill-neutral"}`}>{value === "true" ? "Sí" : "No"}</span>;
+      return <span className={`pill ${value === "true" ? "pill-ok" : "pill-neutral"}`}>{value === "true" ? t("Sí") : t("No")}</span>;
     case "select":
       return <span className="pill pill-accent">{value}</span>;
     case "file":
@@ -102,15 +104,17 @@ function renderValue(field: FieldDef, value: string, revealed: boolean, secret: 
 }
 
 export function FieldValue({ field, value, revealed, copied, onToggleReveal, onCopy }: FieldValueProps) {
+  const { t } = useI18n();
   const secret = isSecretField(field);
   const canCopy = Boolean(value) && (field.copyable || secret);
+  const label = t(field.label);
 
   return (
     <div className={`field-value ${field.fullWidth ? "field-full" : ""} ${secret ? "field-secret" : ""}`}>
       <div className="field-label-row">
-        <span className="field-label" title={field.help}>
-          {field.label}
-          {field.generator ? <span className="field-tag">generable</span> : null}
+        <span className="field-label" title={field.help ? t(field.help) : undefined}>
+          {label}
+          {field.generator ? <span className="field-tag">{t("generable")}</span> : null}
         </span>
         <span className="field-actions">
           {secret && value ? (
@@ -118,8 +122,8 @@ export function FieldValue({ field, value, revealed, copied, onToggleReveal, onC
               type="button"
               className="icon-button"
               onClick={onToggleReveal}
-              aria-label={revealed ? `Ocultar ${field.label}` : `Revelar ${field.label}`}
-              title={revealed ? "Ocultar" : "Revelar"}
+              aria-label={revealed ? t("Ocultar {label}", { label }) : t("Revelar {label}", { label })}
+              title={revealed ? t("Ocultar") : t("Revelar")}
             >
               {revealed ? <EyeOff size={15} /> : <Eye size={15} />}
             </button>
@@ -129,8 +133,8 @@ export function FieldValue({ field, value, revealed, copied, onToggleReveal, onC
               type="button"
               className="icon-button"
               onClick={() => onCopy(field.label, copyValue(field, value))}
-              aria-label={`Copiar ${field.label}`}
-              title="Copiar"
+              aria-label={t("Copiar {label}", { label })}
+              title={t("Copiar")}
             >
               {copied ? <Check size={15} /> : <Copy size={15} />}
             </button>

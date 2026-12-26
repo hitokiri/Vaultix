@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Database, FilePlus2, Search, Upload, X } from "lucide-react";
 import type { VaultFile } from "../data/files";
+import { useI18n } from "../lib/i18n";
 
 interface FileLibraryModalProps {
   files: VaultFile[];
@@ -19,6 +20,7 @@ export function FileLibraryModal({
   onCreate,
   onClose,
 }: FileLibraryModalProps) {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
 
   useEffect(() => {
@@ -48,10 +50,10 @@ export function FileLibraryModal({
       <div className="modal file-modal" role="dialog" aria-modal="true" aria-labelledby="file-library-title">
         <div className="modal-header">
           <div>
-            <span className="eyebrow">Biblioteca de archivos</span>
-            <h2 id="file-library-title">Bases KDBX</h2>
+            <span className="eyebrow">{t("Biblioteca de archivos")}</span>
+            <h2 id="file-library-title">{t("Bases KDBX")}</h2>
           </div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="Cerrar">
+          <button type="button" className="icon-button" onClick={onClose} aria-label={t("Cerrar")}>
             <X size={18} />
           </button>
         </div>
@@ -62,8 +64,8 @@ export function FileLibraryModal({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Buscar por nombre o ubicación…"
-            aria-label="Buscar archivos"
+            placeholder={t("Buscar por nombre o ubicación…")}
+            aria-label={t("Buscar archivos")}
             autoFocus
           />
         </div>
@@ -86,24 +88,24 @@ export function FileLibraryModal({
                 </span>
                 <span className="file-row-meta">
                   <span>{file.size}</span>
-                  <span>{file.modifiedAt}</span>
+                  <span>{t(file.modifiedAt)}</span>
                 </span>
                 {file.id === activeFileId ? <Check size={16} className="file-row-check" aria-hidden="true" /> : null}
               </button>
             ))
           ) : (
-            <p className="file-empty">No hay archivos que coincidan con “{query}”.</p>
+            <p className="file-empty">{t("No hay archivos que coincidan con “{query}”.", { query })}</p>
           )}
         </div>
 
         <div className="modal-actions">
           <button type="button" className="ghost-button" onClick={onBrowse}>
             <Upload size={15} aria-hidden="true" />
-            Elegir archivo del equipo
+            {t("Elegir archivo del equipo")}
           </button>
           <button type="button" className="primary-button" onClick={onCreate}>
             <FilePlus2 size={15} aria-hidden="true" />
-            Crear archivo
+            {t("Crear archivo")}
           </button>
         </div>
       </div>

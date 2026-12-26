@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { type VaultFile } from "../data/files";
 import { pickKdbxFile, pickKeyfile, pickSaveLocation, recentList, recentToFile } from "../lib/tauri";
+import { useI18n } from "../lib/i18n";
 import { CreateFileModal } from "./CreateFileModal";
 import { FileLibraryModal } from "./FileLibraryModal";
 
@@ -41,6 +42,7 @@ function baseName(path: string): string {
 }
 
 export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProps) {
+  const { t } = useI18n();
   const [files, setFiles] = useState<VaultFile[]>([]);
   const [activeFile, setActiveFile] = useState<VaultFile | null>(null);
   const [method, setMethod] = useState<UnlockMethod>("password");
@@ -76,7 +78,7 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
   function selectFile(file: VaultFile) {
     setActiveFile(file);
     setShowFileLibrary(false);
-    setStatus(`Base seleccionada: ${file.name}`);
+    setStatus(t("Base seleccionada: {name}", { name: file.name }));
   }
 
   async function handleBrowse() {
@@ -89,7 +91,7 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
     const path = await pickKeyfile();
     if (!path) return;
     setKeyfile(path);
-    setStatus(`Archivo llave cargado: ${baseName(path)}`);
+    setStatus(t("Archivo llave cargado: {name}", { name: baseName(path) }));
   }
 
   async function handleCreateFile(name: string, password: string) {
@@ -114,7 +116,7 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
   async function handlePasswordSubmit(event: FormEvent) {
     event.preventDefault();
     if (!activeFile) {
-      setStatus("Elegí una base KDBX primero.");
+      setStatus(t("Elegí una base KDBX primero."));
       return;
     }
     if (!onRealUnlock) return;
@@ -132,8 +134,8 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
   function handleHardwareHint(next: Exclude<UnlockMethod, "password">) {
     setStatus(
       next === "yubikey"
-        ? "El desbloqueo con YubiKey se habilita en una fase posterior."
-        : "El desbloqueo con passkey se habilita en una fase posterior.",
+        ? t("El desbloqueo con YubiKey se habilita en una fase posterior.")
+        : t("El desbloqueo con passkey se habilita en una fase posterior."),
     );
   }
 
@@ -146,15 +148,15 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
           </span>
           <div>
             <span className="lock-brand-name">Vaultix</span>
-            <span className="lock-brand-sub">Bóveda local-first · KDBX 4.1</span>
+            <span className="lock-brand-sub">{t("Bóveda local-first · KDBX 4.1")}</span>
           </div>
         </div>
 
         <form className="lock-card" onSubmit={handlePasswordSubmit}>
           <div className="lock-card-head">
-            <span className="eyebrow">Bóveda bloqueada</span>
-            <h1>{vaultName || "Abrí tu bóveda"}</h1>
-            <p className="lock-copy">Elegí un método para desbloquear el archivo.</p>
+            <span className="eyebrow">{t("Bóveda bloqueada")}</span>
+            <h1>{vaultName || t("Abrí tu bóveda")}</h1>
+            <p className="lock-copy">{t("Elegí un método para desbloquear el archivo.")}</p>
           </div>
 
           <div className="lock-file-card">
@@ -162,15 +164,15 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
               <Database size={19} aria-hidden="true" />
             </span>
             <span className="lock-file-text">
-              <strong>{activeFile?.name ?? "Ninguna base seleccionada"}</strong>
-              <span>{activeFile?.path ?? "Buscá un archivo .kdbx o creá uno nuevo."}</span>
+              <strong>{activeFile?.name ?? t("Ninguna base seleccionada")}</strong>
+              <span>{activeFile?.path ?? t("Buscá un archivo .kdbx o creá uno nuevo.")}</span>
             </span>
             <button
               type="button"
               className="lock-file-action"
               onClick={() => setShowFileLibrary(true)}
-              aria-label="Buscar archivo"
-              title="Buscar archivo"
+              aria-label={t("Buscar archivo")}
+              title={t("Buscar archivo")}
             >
               <Search size={16} />
             </button>
@@ -178,14 +180,14 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
               type="button"
               className="lock-file-action"
               onClick={() => setShowCreateFile(true)}
-              aria-label="Crear archivo"
-              title="Crear archivo"
+              aria-label={t("Crear archivo")}
+              title={t("Crear archivo")}
             >
               <FilePlus2 size={16} />
             </button>
           </div>
 
-          <div className="lock-methods" role="tablist" aria-label="Método de desbloqueo">
+          <div className="lock-methods" role="tablist" aria-label={t("Método de desbloqueo")}>
             <button
               type="button"
               role="tab"
@@ -194,7 +196,7 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
               onClick={() => handleMethodChange("password")}
             >
               <LockKeyhole size={15} aria-hidden="true" />
-              Contraseña
+              {t("Contraseña")}
             </button>
             <button
               type="button"
@@ -221,7 +223,7 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
           {method === "password" ? (
             <div className="lock-panel" role="tabpanel">
               <label className="lock-field" htmlFor="master-password">
-                <span>Contraseña maestra</span>
+                <span>{t("Contraseña maestra")}</span>
                 <div className="lock-input-wrap">
                   <LockKeyhole size={17} aria-hidden="true" />
                   <input
@@ -237,7 +239,7 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
                     type="button"
                     className="lock-eye"
                     onClick={() => setShowPassword((visible) => !visible)}
-                    aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                    aria-label={showPassword ? t("Ocultar contraseña") : t("Mostrar contraseña")}
                   >
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
@@ -251,7 +253,7 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
                   onClick={() => void handleKeyfilePick()}
                 >
                   <FileKey2 size={14} aria-hidden="true" />
-                  {keyfile ? `Keyfile: ${keyfile}` : "Usar archivo llave"}
+                  {keyfile ? t("Keyfile: {path}", { path: keyfile }) : t("Usar archivo llave")}
                 </button>
                 {keyfile ? (
                   <button
@@ -262,18 +264,18 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
                       setKeyfileFormat("raw");
                     }}
                   >
-                    Quitar
+                    {t("Quitar")}
                   </button>
                 ) : null}
                 {keyfile ? (
                   <label className="lock-keyfile-format">
-                    <span>Formato</span>
+                    <span>{t("Formato")}</span>
                     <select
                       value={keyfileFormat}
                       onChange={(event) => setKeyfileFormat(event.target.value as "raw" | "hex")}
                     >
-                      <option value="raw">Binario</option>
-                      <option value="hex">Hexadecimal</option>
+                      <option value="raw">{t("Binario")}</option>
+                      <option value="hex">{t("Hexadecimal")}</option>
                     </select>
                   </label>
                 ) : null}
@@ -283,11 +285,11 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
                 {busy ? (
                   <>
                     <Loader2 size={17} className="spin" aria-hidden="true" />
-                    Desbloqueando…
+                    {t("Desbloqueando…")}
                   </>
                 ) : (
                   <>
-                    Desbloquear
+                    {t("Desbloquear")}
                     <ArrowRight size={17} aria-hidden="true" />
                   </>
                 )}
@@ -308,7 +310,7 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
               </div>
 
               <p className="lock-panel-copy">
-                Usá la YubiKey configurada para este archivo. El challenge se deriva del seed del KDF.
+                {t("Usá la YubiKey configurada para este archivo. El challenge se deriva del seed del KDF.")}
               </p>
 
               <button
@@ -317,7 +319,7 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
                 onClick={() => handleHardwareHint("yubikey")}
               >
                 <Usb size={16} aria-hidden="true" />
-                Desbloquear con YubiKey
+                {t("Desbloquear con YubiKey")}
               </button>
             </div>
           ) : null}
@@ -329,12 +331,12 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
                   <Smartphone size={22} aria-hidden="true" />
                 </span>
                 <div>
-                  <strong>Passkey del teléfono</strong>
-                  <span>WebAuthn híbrido · PRF · sin app companion</span>
+                  <strong>{t("Passkey del teléfono")}</strong>
+                  <span>{t("WebAuthn híbrido · PRF · sin app companion")}</span>
                 </div>
               </div>
               <p className="lock-panel-copy">
-                El teléfono firma el challenge y devuelve una salida PRF para desenvolver la credencial del vault. Necesita Bluetooth o internet.
+                {t("El teléfono firma el challenge y devuelve una salida PRF para desenvolver la credencial del vault. Necesita Bluetooth o internet.")}
               </p>
               <button
                 type="button"
@@ -342,7 +344,7 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
                 onClick={() => handleHardwareHint("passkey")}
               >
                 <QrCode size={16} aria-hidden="true" />
-                Usar passkey del teléfono
+                {t("Usar passkey del teléfono")}
               </button>
             </div>
           ) : null}
@@ -354,7 +356,7 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
           ) : null}
 
           <p className="lock-hint">
-            Bóvedas KDBX 4.1 reales cifradas con Argon2id. Los métodos de hardware y passkey llegan en fases posteriores.
+            {t("Bóvedas KDBX 4.1 reales cifradas con Argon2id. Los métodos de hardware y passkey llegan en fases posteriores.")}
           </p>
 
           <div className="lock-badges">
