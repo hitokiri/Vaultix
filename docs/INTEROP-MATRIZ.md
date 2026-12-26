@@ -8,7 +8,7 @@ por lo que estas pruebas las corre una persona con los binarios oficiales instal
 
 ## Requisitos
 
-- Vaultix compilado (`npm run tauri build` → `.deb` en Linux; o `npm run tauri dev`).
+- Vaultix compilado (`npx tauri build` desde `apps/desktop` → AppImage en Linux, según los targets de M5; o `npm run tauri dev`).
 - KeePassXC ≥ 2.7 (opcionalmente `keepassxc-cli` para inspección rápida).
 - KeePassDX ≥ 4.2 en Android (con acceso al mismo archivo de prueba).
 - Bóveda de prueba creada con Vaultix: Argon2id + AES-256, contraseña maestra.

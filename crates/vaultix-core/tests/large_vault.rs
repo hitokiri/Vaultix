@@ -80,9 +80,7 @@ fn large_vault_memory_and_time() {
     let save = start.elapsed();
     let file_bytes = std::fs::metadata(&path).expect("metadata").len();
     let file_mib = file_bytes as f64 / (1024.0 * 1024.0);
-    println!(
-        "creación + llenado de {ENTRY_COUNT} entradas: {fill:.0?}",
-    );
+    println!("creación + llenado de {ENTRY_COUNT} entradas: {fill:.0?}",);
     println!(
         "guardado: {save:.0?} | archivo: {file_mib:.1} MiB ({:.0} B/entrada) | tras crear: RSS actual {:.0} MiB, pico {:.0} MiB",
         file_bytes as f64 / ENTRY_COUNT as f64,
@@ -112,11 +110,13 @@ fn large_vault_memory_and_time() {
         .iter_all_entries()
         .next()
         .expect("primera entrada")
-        .id()
-        .clone();
+        .id();
     let start = Instant::now();
     {
-        let mut target = vault.database_mut().entry_mut(first_id).expect("entrada editable");
+        let mut target = vault
+            .database_mut()
+            .entry_mut(first_id)
+            .expect("entrada editable");
         target.set_unprotected(fields::TITLE, "Título editado en la medición");
     }
     vault.save().expect("guardar edición");
@@ -134,7 +134,9 @@ fn large_vault_memory_and_time() {
         .collect();
     assert_eq!(titles.len(), ENTRY_COUNT);
     assert!(
-        titles.iter().any(|title| title == "Título editado en la medición"),
+        titles
+            .iter()
+            .any(|title| title == "Título editado en la medición"),
         "la edición debe persistir tras reabrir"
     );
     println!("reapertura + verificación de {ENTRY_COUNT} títulos: {reopen:.0?}");
