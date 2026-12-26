@@ -39,6 +39,15 @@ export interface WifiConnectResult {
   message: string;
 }
 
+/** Payload de escritura para crear o actualizar una entrada. */
+export interface EntryWrites {
+  title: string;
+  templateId: string;
+  favorite: boolean;
+  tags: string[];
+  fields: RpcField[];
+}
+
 export function isTauri(): boolean {
   return "__TAURI_INTERNALS__" in window;
 }
@@ -83,6 +92,18 @@ export function vaultClose(): Promise<void> {
 
 export function entriesList(): Promise<RpcEntry[]> {
   return invoke<RpcEntry[]>("entries_list");
+}
+
+export function entryCreate(entry: EntryWrites): Promise<RpcEntry> {
+  return invoke<RpcEntry>("entry_create", { entry });
+}
+
+export function entryUpdate(id: string, entry: EntryWrites): Promise<RpcEntry> {
+  return invoke<RpcEntry>("entry_update", { id, entry });
+}
+
+export function entryDelete(id: string): Promise<void> {
+  return invoke<void>("entry_delete", { id });
 }
 
 export function recentList(): Promise<RecentFileRaw[]> {

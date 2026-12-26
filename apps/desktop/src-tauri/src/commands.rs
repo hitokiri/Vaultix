@@ -2,11 +2,13 @@ use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 
 use chrono::{DateTime, Utc};
+use keepass::db::EntryId;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
+use uuid::Uuid;
 use vaultix_core::{KdfParams, MasterKey, Vault};
 
-use crate::mapping::{RpcEntry, entries_to_rpc};
+use crate::mapping::{EntryWrite, RpcEntry, apply_write, entries_to_rpc, entry_to_rpc};
 use crate::recent::{self, RecentFile};
 use crate::state::{AppState, Session};
 use crate::wifi::{WifiConnectResult, connect as wifi_connect_impl};
@@ -16,6 +18,8 @@ type CommandResult<T> = Result<T, String>;
 const STATE_POISONED: &str = "el estado compartido de la aplicación está bloqueado";
 const NO_SESSION: &str = "no hay ninguna bóveda abierta";
 const NO_CONFIG_DIR: &str = "la aplicación no tiene directorio de configuración";
+const ENTRY_NOT_FOUND: &str = "la entrada ya no existe";
+const INVALID_ENTRY_ID: &str = "el identificador de la entrada no es válido";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -177,4 +181,68 @@ pub async fn wifi_connect(
     security: String,
 ) -> CommandResult<WifiConnectResult> {
     wifi_connect_impl(&ssid, &password, &security)
+}
+
+fn parse_entry_id(id: &str) -> Result<EntryId, String> {
+    Uuid::parse_str(id)
+        .map(EntryId::from)
+        .map_err(|_| INVALID_ENTRY_ID.to_string())
+}
+
+/// Crea una entrada en el grupo raíz y guarda la bóveda de forma atómica.
+#[tauri::command]
+pub async fn entry_create(
+    state: State<'_, AppState>,
+    entry: EntryWrite,
+) -> CommandResult<RpcEntry> {
+    let mut session = lock_session(&state)?;
+    let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
+
+    let db = session.vault.database_mut();
+    let mut root = db.root_mut();
+    let mut created = root.add_entry();
+    apply_write(&mut created, &entry);
+    let rpc = entry_to_rpc(&created);
+
+    session.vault.save().map_err(|error| error.to_string())?;
+    Ok(rpc)
+}
+
+/// Reescribe los campos de una entrada existente y guarda la bóveda.
+#[tauri::command]
+pub async fn entry_update(
+    state: State<'_, AppState>,
+    id: String,
+    entry: EntryWrite,
+) -> CommandResult<RpcEntry> {
+    let entry_id = parse_entry_id(&id)?;
+    let mut session = lock_session(&state)?;
+    let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
+
+    let db = session.vault.database_mut();
+    let mut target = db
+        .entry_mut(entry_id)
+        .ok_or_else(|| ENTRY_NOT_FOUND.to_string())?;
+    apply_write(&mut target, &entry);
+    let rpc = entry_to_rpc(&target);
+
+    session.vault.save().map_err(|error| error.to_string())?;
+    Ok(rpc)
+}
+
+/// Elimina una entrada de la base y guarda la bóveda.
+#[tauri::command]
+pub async fn entry_delete(state: State<'_, AppState>, id: String) -> CommandResult<()> {
+    let entry_id = parse_entry_id(&id)?;
+    let mut session = lock_session(&state)?;
+    let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
+
+    let db = session.vault.database_mut();
+    let target = db
+        .entry_mut(entry_id)
+        .ok_or_else(|| ENTRY_NOT_FOUND.to_string())?;
+    target.remove();
+
+    session.vault.save().map_err(|error| error.to_string())?;
+    Ok(())
 }

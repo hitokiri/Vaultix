@@ -1,6 +1,6 @@
-import { BUILTIN_TEMPLATES } from "../data/templates";
-import type { FieldDef, VaultEntry } from "../types";
-import type { RpcEntry } from "./tauri";
+import { BUILTIN_TEMPLATES, getAllFields } from "../data/templates";
+import type { FieldDef, Template, VaultEntry } from "../types";
+import type { EntryWrites, RpcEntry, RpcField } from "./tauri";
 
 /** Claves estándar de KeePass mapeadas a las claves de campo del frontend. */
 const STANDARD_FIELD_MAP: Record<string, string> = {
@@ -83,4 +83,54 @@ export function mapRpcEntry(rpc: RpcEntry): VaultEntry {
 
 export function mapRpcEntries(entries: RpcEntry[]): VaultEntry[] {
   return entries.map(mapRpcEntry);
+}
+
+/** Mapeo inverso: claves del frontend a claves estándar de KeePass (interop). */
+const REVERSE_FIELD_MAP: Record<string, string> = {
+  username: "UserName",
+  password: "Password",
+  url: "URL",
+  notes: "Notes",
+  totp: "TOTP Seed",
+  relyingParty: "KPEX_PASSKEY_RELYING_PARTY",
+  userHandle: "KPEX_PASSKEY_USER_HANDLE",
+  credentialId: "KPEX_PASSKEY_CREDENTIAL_ID",
+  publicKey: "KPEX_PASSKEY_PUBLIC_KEY_PEM",
+  privateKey: "KPEX_PASSKEY_PRIVATE_KEY_PEM",
+  signCount: "KPEX_PASSKEY_SIGN_COUNT",
+  transports: "KPEX_PASSKEY_TRANSPORTS",
+};
+
+/** Claves estándar que siempre se protegen en el archivo KDBX. */
+const ALWAYS_PROTECTED = new Set(["Password", "TOTP Seed", "KPEX_PASSKEY_PRIVATE_KEY_PEM"]);
+
+/**
+ * Convierte una entrada de la UI al payload de escritura que espera el backend.
+ * Las claves estándar se escriben con su nombre KDBX (interop con KeePassXC);
+ * las claves camelCase restantes son campos personalizados de Vaultix.
+ */
+export function entryToWrites(entry: VaultEntry, template: Template): EntryWrites {
+  const defs = new Map(getAllFields(entry, template).map((field) => [field.key, field]));
+  const fields: RpcField[] = [];
+
+  for (const [key, value] of Object.entries(entry.fields)) {
+    const kdbxKey =
+      entry.templateId === "passkey" && key === "username"
+        ? "KPEX_PASSKEY_USERNAME"
+        : (REVERSE_FIELD_MAP[key] ?? key);
+    const def = defs.get(key);
+    fields.push({
+      key: kdbxKey,
+      value,
+      protected: ALWAYS_PROTECTED.has(kdbxKey) || def?.sensitive === true,
+    });
+  }
+
+  return {
+    title: entry.title,
+    templateId: entry.templateId,
+    favorite: entry.favorite,
+    tags: entry.tags,
+    fields,
+  };
 }

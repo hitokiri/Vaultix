@@ -20,6 +20,9 @@ pub fn run() {
             commands::vault_save,
             commands::vault_close,
             commands::entries_list,
+            commands::entry_create,
+            commands::entry_update,
+            commands::entry_delete,
             commands::recent_list,
             commands::wifi_connect
         ])

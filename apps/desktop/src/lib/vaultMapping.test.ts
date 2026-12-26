@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { BUILTIN_TEMPLATES, getTemplate } from "../data/templates";
+import type { VaultEntry } from "../types";
 import type { RpcEntry, RpcField } from "./tauri";
-import { mapRpcEntry, mapRpcEntries } from "./vaultMapping";
+import { entryToWrites, mapRpcEntry, mapRpcEntries } from "./vaultMapping";
 
 function field(key: string, value: string, protectedField = false): RpcField {
   return { key, value, protected: protectedField };
@@ -113,5 +115,104 @@ describe("mapRpcEntry", () => {
     expect(entries[0].expiresAt).toBe("2027-01-31");
     expect(entries[1].updatedAt).toBe("");
     expect(entries[1].expiresAt).toBeUndefined();
+  });
+});
+
+function vaultEntry(overrides: Partial<VaultEntry> = {}): VaultEntry {
+  return {
+    id: "entry-1",
+    templateId: "login",
+    title: "GitHub",
+    tags: [],
+    favorite: false,
+    fields: {},
+    extraFields: [],
+    updatedAt: "2026-12-25T10:00:00+00:00",
+    ...overrides,
+  };
+}
+
+describe("entryToWrites", () => {
+  it("mapea las claves estándar a claves KDBX y protege las sensibles", () => {
+    const writes = entryToWrites(
+      vaultEntry({
+        fields: {
+          username: "hiko@example.com",
+          password: "hunter2",
+          url: "https://github.com",
+          totp: "JBSWY3DPEE======",
+        },
+        tags: ["dev"],
+        favorite: true,
+      }),
+      getTemplate(BUILTIN_TEMPLATES, "login"),
+    );
+
+    expect(writes).toEqual({
+      title: "GitHub",
+      templateId: "login",
+      favorite: true,
+      tags: ["dev"],
+      fields: [
+        { key: "UserName", value: "hiko@example.com", protected: false },
+        { key: "Password", value: "hunter2", protected: true },
+        { key: "URL", value: "https://github.com", protected: false },
+        { key: "TOTP Seed", value: "JBSWY3DPEE======", protected: true },
+      ],
+    });
+  });
+
+  it("escribe username como KPEX_PASSKEY_USERNAME en plantillas passkey", () => {
+    const writes = entryToWrites(
+      vaultEntry({
+        templateId: "passkey",
+        fields: { username: "hiko", credentialId: "abc", privateKey: "-----BEGIN KEY-----" },
+      }),
+      getTemplate(BUILTIN_TEMPLATES, "passkey"),
+    );
+
+    expect(writes.fields).toEqual([
+      { key: "KPEX_PASSKEY_USERNAME", value: "hiko", protected: false },
+      { key: "KPEX_PASSKEY_CREDENTIAL_ID", value: "abc", protected: true },
+      { key: "KPEX_PASSKEY_PRIVATE_KEY_PEM", value: "-----BEGIN KEY-----", protected: true },
+    ]);
+  });
+
+  it("conserva claves desconocidas tal cual y protege según la definición del campo", () => {
+    const writes = entryToWrites(
+      vaultEntry({
+        fields: { "custom.plain": "v", recoveryPin: "1234" },
+        extraFields: [
+          { key: "recoveryPin", label: "PIN de recuperación", kind: "secret", sensitive: true },
+        ],
+      }),
+      getTemplate(BUILTIN_TEMPLATES, "login"),
+    );
+
+    expect(writes.fields).toEqual([
+      { key: "custom.plain", value: "v", protected: false },
+      { key: "recoveryPin", value: "1234", protected: true },
+    ]);
+  });
+
+  it("las entradas sobreviven un ida y vuelta por el backend", () => {
+    const entry = vaultEntry({
+      fields: { username: "ana", password: "x", url: "https://ana.dev" },
+    });
+    const writes = entryToWrites(entry, getTemplate(BUILTIN_TEMPLATES, "login"));
+    const back = mapRpcEntry({
+      id: entry.id,
+      title: writes.title,
+      tags: writes.tags,
+      favorite: writes.favorite,
+      templateId: writes.templateId,
+      updatedAt: entry.updatedAt,
+      fields: writes.fields,
+    });
+
+    expect(back.fields).toEqual(entry.fields);
+    expect(back.templateId).toBe("login");
+    expect(back.favorite).toBe(entry.favorite);
+    expect(back.tags).toEqual(entry.tags);
   });
 });

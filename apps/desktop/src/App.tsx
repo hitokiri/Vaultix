@@ -3,8 +3,19 @@ import { Cloud, Lock, RefreshCw, Search, X } from "lucide-react";
 import type { CategoryId, Template, VaultData, VaultEntry } from "./types";
 import { BUILTIN_TEMPLATES, CATEGORIES, getAllFields, getTemplate } from "./data/templates";
 import { MOCK_VAULT, createEntry } from "./data/mockVault";
-import { entriesList, isTauri, vaultClose, vaultCreate, vaultOpen, wifiConnect } from "./lib/tauri";
-import { mapRpcEntries } from "./lib/vaultMapping";
+import {
+  entriesList,
+  entryCreate,
+  entryDelete,
+  entryUpdate,
+  isTauri,
+  vaultClose,
+  vaultCreate,
+  vaultOpen,
+  wifiConnect,
+} from "./lib/tauri";
+import type { RpcEntry } from "./lib/tauri";
+import { entryToWrites, mapRpcEntry, mapRpcEntries } from "./lib/vaultMapping";
 import { Sidebar } from "./components/Sidebar";
 import { EntryList } from "./components/EntryList";
 import { EntryDetail } from "./components/EntryDetail";
@@ -27,7 +38,6 @@ interface RealUnlockOptions {
 const SECRET_SEARCH_KINDS = new Set(["password", "secret", "cvv", "pin", "privateKey", "totp"]);
 
 const REAL_MODE = isTauri();
-const M4_MESSAGE = "La edición sobre archivos reales llega en M4 (CRUD de entradas)";
 
 const EMPTY_REAL_VAULT: VaultData = { name: "", entries: [], templates: BUILTIN_TEMPLATES };
 
@@ -166,10 +176,28 @@ export default function App() {
     }
   }
 
-  function guardRealModeEdit(): boolean {
-    if (!REAL_MODE) return true;
-    showToast(M4_MESSAGE, "info");
-    return false;
+  function errorMessage(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+  }
+
+  function replaceEntry(mapped: VaultEntry) {
+    setVault((current) => ({
+      ...current,
+      entries: current.entries.map((entry) => (entry.id === mapped.id ? mapped : entry)),
+    }));
+  }
+
+  /** Persiste una entrada editada en la bóveda real; null si falló (ya se avisó). */
+  async function realUpdate(id: string, updated: VaultEntry): Promise<RpcEntry | null> {
+    try {
+      return await entryUpdate(
+        id,
+        entryToWrites(updated, getTemplate(vault.templates, updated.templateId)),
+      );
+    } catch (error) {
+      showToast(errorMessage(error), "info");
+      return null;
+    }
   }
 
   function handleSelectCategory(category: CategoryFilter) {
@@ -182,34 +210,53 @@ export default function App() {
     setSelectedCategory("all");
   }
 
-  function handleToggleFavorite(id: string) {
-    if (!guardRealModeEdit()) return;
+  async function handleToggleFavorite(id: string) {
     const target = vault.entries.find((entry) => entry.id === id);
     if (!target) return;
-    setVault((current) => ({
-      ...current,
-      entries: current.entries.map((entry) =>
-        entry.id === id ? { ...entry, favorite: !entry.favorite } : entry,
-      ),
-    }));
+    const updated: VaultEntry = { ...target, favorite: !target.favorite };
+
+    if (REAL_MODE) {
+      const rpc = await realUpdate(id, updated);
+      if (!rpc) return;
+      replaceEntry(mapRpcEntry(rpc));
+    } else {
+      setVault((current) => ({
+        ...current,
+        entries: current.entries.map((entry) => (entry.id === id ? updated : entry)),
+      }));
+    }
     showToast(target.favorite ? "Quitado de favoritos" : "Agregado a favoritos");
   }
 
-  function handleSaveEntry(updated: VaultEntry) {
-    if (!guardRealModeEdit()) return;
-    setVault((current) => ({
-      ...current,
-      entries: current.entries.map((entry) => (entry.id === updated.id ? updated : entry)),
-    }));
+  async function handleSaveEntry(updated: VaultEntry) {
+    if (REAL_MODE) {
+      const rpc = await realUpdate(updated.id, updated);
+      if (!rpc) return;
+      replaceEntry(mapRpcEntry(rpc));
+    } else {
+      setVault((current) => ({
+        ...current,
+        entries: current.entries.map((entry) => (entry.id === updated.id ? updated : entry)),
+      }));
+    }
     setSelectedId(updated.id);
     showToast("Cambios guardados");
   }
 
-  function handleDeleteEntry(id: string) {
-    if (!guardRealModeEdit()) return;
+  async function handleDeleteEntry(id: string) {
     const target = vault.entries.find((entry) => entry.id === id);
     if (!target) return;
-    if (!window.confirm(`¿Eliminar “${target.title}”? Esta acción no se puede deshacer en el prototipo.`)) return;
+    const scope = REAL_MODE ? "" : " en el prototipo";
+    if (!window.confirm(`¿Eliminar “${target.title}”? Esta acción no se puede deshacer${scope}.`)) return;
+
+    if (REAL_MODE) {
+      try {
+        await entryDelete(id);
+      } catch (error) {
+        showToast(errorMessage(error), "info");
+        return;
+      }
+    }
     const remaining = vault.entries.filter((entry) => entry.id !== id);
     setVault((current) => ({ ...current, entries: current.entries.filter((entry) => entry.id !== id) }));
     if (selectedId === id) {
@@ -218,8 +265,26 @@ export default function App() {
     showToast("Entrada eliminada");
   }
 
-  function handleCreateEntry(templateId: string, title: string) {
-    if (!guardRealModeEdit()) return;
+  async function handleCreateEntry(templateId: string, title: string) {
+    if (REAL_MODE) {
+      const draft = createEntry(templateId, title, "");
+      let rpc: RpcEntry;
+      try {
+        rpc = await entryCreate(entryToWrites(draft, getTemplate(vault.templates, templateId)));
+      } catch (error) {
+        showToast(errorMessage(error), "info");
+        return;
+      }
+      const created = mapRpcEntry(rpc);
+      setVault((current) => ({ ...current, entries: [created, ...current.entries] }));
+      setSelectedCategory("all");
+      setSelectedTag(null);
+      setSearch("");
+      setSelectedId(created.id);
+      setShowNewEntry(false);
+      showToast("Entrada creada");
+      return;
+    }
     const id = `entry-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
     const entry = createEntry(templateId, title, id);
     setVault((current) => ({ ...current, entries: [entry, ...current.entries] }));
@@ -232,7 +297,6 @@ export default function App() {
   }
 
   function handleCreateTemplate(template: Template) {
-    if (!guardRealModeEdit()) return;
     setVault((current) => ({ ...current, templates: [...current.templates, template] }));
     showToast(`Plantilla “${template.name}” creada`);
   }
