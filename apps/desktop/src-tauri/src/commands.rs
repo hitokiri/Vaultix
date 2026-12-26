@@ -110,8 +110,15 @@ pub async fn vault_open(
     keyfile: Option<String>,
     keyfile_format: Option<String>,
 ) -> CommandResult<VaultInfo> {
-    let key = build_master_key(&password, keyfile, keyfile_format)?;
-    let vault = Vault::open(Path::new(&path), &key).map_err(|error| error.to_string())?;
+    // El KDF (Argon2id) y el parseo del KDBX son bloquantos: se ejecutan en el
+    // blocking pool para no starvar los workers del runtime async de Tauri.
+    let open_path = path.clone();
+    let vault = tauri::async_runtime::spawn_blocking(move || {
+        let key = build_master_key(&password, keyfile, keyfile_format)?;
+        Vault::open(Path::new(&open_path), &key).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|_| STATE_POISONED.to_string())??;
 
     let mut session = lock_session(&state)?;
     let info = vault_info(&vault);
@@ -130,11 +137,17 @@ pub async fn vault_create(
     keyfile: Option<String>,
     keyfile_format: Option<String>,
 ) -> CommandResult<VaultInfo> {
-    let key = build_master_key(&password, keyfile, keyfile_format)?;
-    let target = PathBuf::from(&path);
-    let mut vault =
-        Vault::create(&target, &key, KdfParams::default()).map_err(|error| error.to_string())?;
-    vault.save().map_err(|error| error.to_string())?;
+    let create_path = path.clone();
+    let vault = tauri::async_runtime::spawn_blocking(move || -> CommandResult<Vault> {
+        let key = build_master_key(&password, keyfile, keyfile_format)?;
+        let target = PathBuf::from(&create_path);
+        let mut vault =
+            Vault::create(&target, &key, KdfParams::default()).map_err(|error| error.to_string())?;
+        vault.save().map_err(|error| error.to_string())?;
+        Ok(vault)
+    })
+    .await
+    .map_err(|_| STATE_POISONED.to_string())??;
 
     let mut session = lock_session(&state)?;
     let info = vault_info(&vault);

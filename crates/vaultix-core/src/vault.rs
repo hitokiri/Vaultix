@@ -14,12 +14,17 @@ pub struct KdfParams {
 }
 
 impl Default for KdfParams {
-    /// Defaults de KeePassXC: Argon2id, 64 MiB, 2 iteraciones, 1 hilo.
+    /// Argon2id con 64 MiB y 2 iteraciones (defaults de KeePassXC), pero
+    /// repartiendo el trabajo entre hasta 4 lanes: el costo total de memoria
+    /// es el mismo y el header guarda los parámetros, así que KeePassXC y el
+    /// resto de clientes KDBX siguen pudiendo abrir la bóveda.
     fn default() -> Self {
         Self {
             iterations: 2,
             memory_bytes: 64 * 1024 * 1024,
-            parallelism: 1,
+            parallelism: std::thread::available_parallelism()
+                .map(|lanes| lanes.get().min(4) as u32)
+                .unwrap_or(1),
         }
     }
 }

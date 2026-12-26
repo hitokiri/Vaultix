@@ -21,7 +21,7 @@ import { detectTemplateId } from "../lib/vaultMapping";
 interface EntryEditProps {
   entry: VaultEntry;
   templates: Template[];
-  onSave: (entry: VaultEntry) => void;
+  onSave: (entry: VaultEntry) => void | Promise<void>;
   onCancel: () => void;
   onDelete: () => void;
 }
@@ -243,6 +243,7 @@ export function EntryEdit({ entry, templates, onSave, onCancel, onDelete }: Entr
   const [newSensitive, setNewSensitive] = useState(false);
   const [newValue, setNewValue] = useState("");
   const [addError, setAddError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setDraft(cloneEntry(entry));
@@ -334,8 +335,14 @@ export function EntryEdit({ entry, templates, onSave, onCancel, onDelete }: Entr
     });
   }
 
-  function save() {
-    onSave({ ...draft, updatedAt: new Date().toISOString() });
+  async function save() {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await onSave({ ...draft, updatedAt: new Date().toISOString() });
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -515,9 +522,9 @@ export function EntryEdit({ entry, templates, onSave, onCancel, onDelete }: Entr
           <button type="button" className="ghost-button" onClick={onCancel}>
             {t("Cancelar")}
           </button>
-          <button type="button" className="primary-button" onClick={save}>
+          <button type="button" className="primary-button" onClick={save} disabled={saving}>
             <Save size={16} aria-hidden="true" />
-            {t("Guardar cambios")}
+            {t(saving ? "Guardando cambios" : "Guardar cambios")}
           </button>
         </div>
       </div>

@@ -172,6 +172,7 @@ export const EN_STRINGS: Record<string, string> = {
   "Marcar como sensible": "Mark as sensitive",
   "Eliminar entrada": "Delete entry",
   "Guardar cambios": "Save changes",
+  "Guardando cambios": "Saving changes",
 
   // Lock screen
   "Base seleccionada: {name}": "Base selected: {name}",

@@ -56,8 +56,8 @@ export function EntryDetail({
       <EntryEdit
         entry={entry}
         templates={templates}
-        onSave={(updated) => {
-          onSave(updated);
+        onSave={async (updated) => {
+          await onSave(updated);
           setEditing(false);
         }}
         onCancel={() => setEditing(false)}
