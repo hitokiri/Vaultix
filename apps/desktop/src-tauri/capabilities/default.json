@@ -1,7 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capacidades de la ventana principal: comandos invoke y diálogos nativos",
+  "description": "Capacidades de la ventana principal: comandos invoke, diálogos nativos, eventos del updater y apertura de enlaces",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:default"]
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "updater:default",
+    "process:default",
+    "opener:default"
+  ]
 }

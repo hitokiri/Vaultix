@@ -15,6 +15,8 @@ import {
 } from "./lib/tauri";
 import type { RpcEntry } from "./lib/tauri";
 import { entryToWrites, mapRpcEntry, mapRpcEntries } from "./lib/vaultMapping";
+import { checkForUpdate, installUpdate, openReleasePage, restartApp } from "./lib/updater";
+import type { Update, UpdateProgress } from "./lib/updater";
 import { Sidebar } from "./components/Sidebar";
 import { EntryList } from "./components/EntryList";
 import { EntryDetail } from "./components/EntryDetail";
@@ -22,6 +24,8 @@ import { NewEntryModal } from "./components/NewEntryModal";
 import { TemplateModal } from "./components/TemplateModal";
 import { LockScreen } from "./components/LockScreen";
 import { Toast } from "./components/Toast";
+import { UpdateBanner } from "./components/UpdateBanner";
+import type { UpdatePhase } from "./components/UpdateBanner";
 
 type CategoryFilter = CategoryId | "all" | "favorites";
 type ToastState = { id: number; message: string; tone: "success" | "info" };
@@ -51,6 +55,10 @@ export default function App() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncStatus, setSyncStatus] = useState("Sincronizado · LAN");
+  const [update, setUpdate] = useState<Update | null>(null);
+  const [updatePhase, setUpdatePhase] = useState<UpdatePhase | null>(null);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
+  const [updateMessage, setUpdateMessage] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -64,6 +72,19 @@ export default function App() {
     const timer = window.setTimeout(() => setCopiedKey(null), 1500);
     return () => window.clearTimeout(timer);
   }, [copiedKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void checkForUpdate().then((found) => {
+      if (!cancelled && found) {
+        setUpdate(found);
+        setUpdatePhase("available");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (locked) return;
@@ -284,6 +305,20 @@ export default function App() {
     }, 900);
   }
 
+  async function handleInstallUpdate() {
+    if (!update) return;
+    setUpdatePhase("downloading");
+    setUpdateMessage(null);
+    try {
+      await installUpdate(update, setUpdateProgress);
+      setUpdatePhase("installing");
+      await restartApp();
+    } catch (error) {
+      setUpdatePhase("error");
+      setUpdateMessage(errorMessage(error));
+    }
+  }
+
   if (locked) {
     return (
       <LockScreen
@@ -343,6 +378,23 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        {update && updatePhase ? (
+          <UpdateBanner
+            phase={updatePhase}
+            version={update.version}
+            progress={updateProgress}
+            message={updateMessage}
+            onInstall={() => void handleInstallUpdate()}
+            onDismiss={() => {
+              void update.close().catch(() => undefined);
+              setUpdatePhase(null);
+              setUpdateProgress(null);
+              setUpdateMessage(null);
+            }}
+            onOpenReleases={() => void openReleasePage().catch(() => undefined)}
+          />
+        ) : null}
 
         <div className="workspace-body">
           <EntryList

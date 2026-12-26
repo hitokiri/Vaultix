@@ -2598,3 +2598,73 @@ a {
     justify-content: center;
   }
 }
+
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 22px;
+  padding: 10px 14px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  box-shadow: var(--shadow-sm);
+}
+
+.update-banner-error {
+  border-color: var(--red-border);
+  background: var(--red-soft);
+}
+
+.update-banner-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.update-banner-error .update-banner-icon {
+  color: var(--red);
+}
+
+.update-banner-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+
+.update-banner-text strong {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.update-banner-message {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.update-progress {
+  height: 4px;
+  max-width: 320px;
+  border-radius: 999px;
+  background: var(--accent-border);
+  overflow: hidden;
+}
+
+.update-progress-bar {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 200ms ease;
+}
+
+.update-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}

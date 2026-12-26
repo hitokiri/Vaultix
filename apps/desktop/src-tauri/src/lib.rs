@@ -9,8 +9,17 @@ use std::sync::Mutex;
 use state::AppState;
 
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_opener::init());
+
+    // VAULTIX_DISABLE_UPDATER=1 desactiva las actualizaciones automáticas (kill switch)
+    if std::env::var("VAULTIX_DISABLE_UPDATER").is_err() {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+
+    builder
         .manage(AppState {
             session: Mutex::new(None),
         })

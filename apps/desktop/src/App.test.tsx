@@ -17,6 +17,8 @@ import {
   wifiConnect,
 } from "./lib/tauri";
 import type { RecentFileRaw, RpcEntry } from "./lib/tauri";
+import { checkForUpdate, installUpdate, openReleasePage, restartApp } from "./lib/updater";
+import type { Update } from "./lib/updater";
 
 vi.mock("./lib/tauri", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/tauri")>();
@@ -36,6 +38,13 @@ vi.mock("./lib/tauri", async (importOriginal) => {
     wifiConnect: vi.fn(),
   };
 });
+
+vi.mock("./lib/updater", () => ({
+  checkForUpdate: vi.fn(),
+  installUpdate: vi.fn(),
+  openReleasePage: vi.fn(),
+  restartApp: vi.fn(),
+}));
 
 const RECENTS: RecentFileRaw[] = [
   {
@@ -127,6 +136,14 @@ async function unlockVault() {
   await screen.findByRole("heading", { name: "Todos los secretos" });
 }
 
+function fakeUpdate() {
+  return {
+    version: "0.2.0",
+    close: vi.fn().mockResolvedValue(undefined),
+    downloadAndInstall: vi.fn(),
+  };
+}
+
 describe("Vaultix desktop (Tauri real)", () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -153,6 +170,10 @@ describe("Vaultix desktop (Tauri real)", () => {
       updatedAt: "2026-12-25T12:00:00.000Z",
       fields: writes.fields,
     }));
+    vi.mocked(checkForUpdate).mockResolvedValue(null);
+    vi.mocked(installUpdate).mockResolvedValue(undefined);
+    vi.mocked(openReleasePage).mockResolvedValue(undefined);
+    vi.mocked(restartApp).mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -375,5 +396,43 @@ describe("Vaultix desktop (Tauri real)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Desbloquear" }));
     expect(await screen.findByRole("heading", { name: "Todos los secretos" })).toBeInTheDocument();
+  });
+
+  it("shows the update banner and installs the update", async () => {
+    const update = fakeUpdate();
+    vi.mocked(checkForUpdate).mockResolvedValue(update as unknown as Update);
+    await unlockVault();
+
+    expect(await screen.findByText("Vaultix 0.2.0 está disponible")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Descargar y reiniciar" }));
+
+    expect(installUpdate).toHaveBeenCalledWith(update, expect.any(Function));
+    expect(await screen.findByText(/Instalando/)).toBeInTheDocument();
+    expect(restartApp).toHaveBeenCalledTimes(1);
+  });
+
+  it("dismisses the update banner for the session", async () => {
+    const update = fakeUpdate();
+    vi.mocked(checkForUpdate).mockResolvedValue(update as unknown as Update);
+    await unlockVault();
+
+    expect(await screen.findByText(/está disponible/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Después" }));
+
+    expect(screen.queryByText(/está disponible/)).not.toBeInTheDocument();
+    expect(update.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to the manual download page when the update fails", async () => {
+    vi.mocked(checkForUpdate).mockResolvedValue(fakeUpdate() as unknown as Update);
+    vi.mocked(installUpdate).mockRejectedValueOnce(new Error("Sin conexión"));
+    await unlockVault();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Descargar y reiniciar" }));
+
+    expect(await screen.findByText("No se pudo instalar la actualización")).toBeInTheDocument();
+    expect(screen.getByText("Sin conexión")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir descargas" }));
+    expect(openReleasePage).toHaveBeenCalledTimes(1);
   });
 });
