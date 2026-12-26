@@ -2,3 +2,12 @@
 resolver = "3"
 members = ["crates/vaultix-core", "apps/desktop/src-tauri"]
 exclude = ["spikes/*"]
+
+# El KDF (Argon2) y el parseo/serialización KDBX son CPU-bound: en el perfil debug
+# de `tauri dev` el desbloqueo y cada guardado tardaban ~10 s. Optimizar solo estos
+# paquetes deja el resto del debug build intacto.
+[profile.dev.package.rust-argon2]
+opt-level = 3
+
+[profile.dev.package.keepass]
+opt-level = 3
