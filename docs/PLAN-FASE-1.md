@@ -1,6 +1,6 @@
 # Plan — Fase 1: Core Rust + Tauri + KDBX reales
 
-Estado: en ejecución — M1–M4 completados; M5 en curso (queda la verificación de interop manual en la máquina del usuario y la medición opcional de bóvedas grandes).
+Estado: en ejecución — M1–M4 completados; M5 en curso (queda la verificación de interop manual en la máquina del usuario).
 
 ## 1. Punto de partida
 
@@ -98,14 +98,15 @@ Notas de cierre:
 - [x] Matriz de verificación manual documentada: `docs/INTEROP-MATRIZ.md` ( Vaultix ↔ KeePassXC ↔ KeePassDX).
 - [x] Actualizar README (estado "Fase 1") y este documento con lo aprendido.
 - [ ] Ejecutar la matriz de interop manualmente (requiere KeePassXC/KeePassDX en la máquina del usuario).
-- [ ] Medición de bóvedas grandes en memoria (opcional, optimizar solo si hace falta).
+- [x] Medición de bóvedas grandes en memoria (opcional, optimizar solo si hace falta): sin necesidad de optimizar para Fase 1. Test `crates/vaultix-core/tests/large_vault.rs` (release, 10 000 entradas realistas, KDF de producción Argon2id 64 MiB): creación+llenado 18 ms, guardado 243 ms (archivo 1.0 MiB comprimido), apertura 228 ms, listado completo 10 µs, edición+guardado 236 ms, reapertura+verificación 220 ms; RSS tras abrir 95 MiB actual / 125 MiB pico (incluye el buffer fijo de Argon2).
 
 Notas de cierre (trabajo de código de M5):
 - Camino mock eliminado de la app real: `App.tsx`, `LockScreen`, `CreateFileModal` y `lib/tauri.ts` son Tauri-only; `files.ts` y `mockVault.ts` quedan únicamente como fixtures de tests.
 - Fix de pérdida de datos en `mapRpcEntry`: los campos desconocidos del RPC se empujaban solo a `extraFields`, así `EntryDetail`/`EntryEdit` los renderizaban vacíos y el guardado los borraba del KDBX. Ahora su valor también se conserva en `fields` (con test de regresión en `vaultMapping.test.ts`).
 - `App.test.tsx` reescrito (13 tests): mockea `./lib/tauri` con fixtures RPC (`RecentFileRaw`, `RpcEntry`) y `entryUpdate` con eco de writes; cubre desbloqueo y creación reales de vault, campos personalizados humanizados, alta/edición/borrado de entradas, búsqueda, copiados con toast, plantillas y biblioteca de archivos.
 - Verificación: `npm test` 27/27, `npm run typecheck` y `npm run build` en verde.
-- Pendientes manuales: ejecutar la matriz de interop con KeePassXC/KeePassDX en la máquina del usuario (`keepassxc-cli` no está disponible en el entorno de desarrollo) y la medición opcional de bóvedas grandes en memoria.
+- Medición de bóvedas grandes: sin necesidad de optimizar (ver checkbox de M5; `large_vault.rs` corre con `cargo test --release -p vaultix-core --test large_vault -- --ignored --nocapture`).
+- Pendiente manual: ejecutar la matriz de interop con KeePassXC/KeePassDX en la máquina del usuario (`keepassxc-cli` no está disponible en el entorno de desarrollo).
 
 ## 6. Riesgos y mitigaciones
 
