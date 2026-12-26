@@ -27,8 +27,13 @@ con round-trip real, apertura/creación/guardado desde la UI, keyfile hexadecima
 clave, CRUD de entradas sobre el modelo dinámico, QR Wi-Fi con auto-conexión y bóvedas
 recientes. Cerrada: empaquetado verificado; la verificación manual de interop se omitió por decisión (`docs/INTEROP-MATRIZ.md`). El backlog de fases posteriores (ajustes avanzados estilo KeePassXC, Fase 2/3) vive en `docs/PLAN-FASE-1.md` §10.
 
+Trabajo completado después del cierre (ver `docs/PLAN-FASE-1.md` §11): i18n ES/EN con detección
+del idioma del sistema y tema claro/oscuro, auto-detección de plantilla por campos característicos,
+correcciones del tema oscuro en formularios y una pasada de performance (KDF fuera de los workers
+async, hasta 4 lanes de Argon2 en bóvedas nuevas, feedback de guardado en el editor).
+
 - `cargo test --workspace` → verde (core + app Tauri).
-- `npm test` → 26 tests de UI pasan (jsdom, con mocks de Tauri como fixtures).
+- `npm test` → 52 tests de UI pasan (jsdom, con mocks de Tauri como fixtures).
 - `npm run typecheck` y `npm run build` → pasan.
 - Apertura y creación de bóvedas reales con contraseña maestra y keyfile (raw/hex).
 - CRUD de entradas real: crear, editar, eliminar, favoritos y etiquetas con auto-guardado.
@@ -52,7 +57,13 @@ recientes. Cerrada: empaquetado verificado; la verificación manual de interop s
   campos no sensibles; atajo `⌘K` / `Ctrl+K`.
 - Plantilla Wi-Fi con código QR `WIFI:` y conexión automática de la red (nmcli/netsh/CoreWLAN).
 - Login con contraseña maestra y keyfile opcional (raw/hex); YubiKey y passkey simulados.
-- UI responsive y tema oscuro en la pantalla de bloqueo.
+- UI responsive con i18n ES/EN (detección del idioma del sistema + toggle manual) y tema
+  claro/oscuro persistido, aplicados a toda la app incluida la pantalla de bloqueo.
+- Auto-detección de plantilla por campos característicos (SSID, BSSID, passkey, etc.): re-infiere
+  la plantilla de registros existentes al cargarlos y cambia en vivo al agregar campos
+  personalizados en el editor.
+- Guardado con feedback explícito (botón deshabilitado "Guardando cambios"); el KDF y el parseo
+  del KDBX corren en el blocking pool y las bóvedas nuevas usan hasta 4 lanes de Argon2.
 
 ## Stack
 
@@ -141,11 +152,11 @@ spikes/sync-conflict/       Política de conflictos y merge
 
 ## Próximos pasos
 
-1. Cerrar M5: empaquetado verificado y matriz de interop con KeePassXC/KeePassDX (`docs/INTEROP-MATRIZ.md`).
-2. Eliminar el camino mock de la app real (queda solo para tests) y persistir plantillas personalizadas.
-3. Reemplazar los mocks de YubiKey y passkey por flujos nativos.
-4. Implementar keychain del sistema, sync y extensión de navegador.
-5. Añadir importación/exportación, campos binarios/adjuntos y verificación continua contra KeePassXC y KeePassDX.
+1. Ejecutar el backlog de la Fase 2 (`docs/PLAN-FASE-1.md` §10): bloqueo por inactividad, KDF ajustable por bóveda, keychain del sistema y SSH agent.
+2. Persistir las plantillas personalizadas del diseñador (hoy solo en memoria).
+3. Reemplazar los mocks de YubiKey y passkey por flujos nativos (Fase 2).
+4. Implementar sync y extensión de navegador (Fase 3+).
+5. Añadir importación/exportación y campos binarios/adjuntos.
 6. Completar documentación de arquitectura y seguridad en `docs/`.
 
 ## Licencia

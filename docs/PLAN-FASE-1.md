@@ -164,3 +164,31 @@ El panel `Application Settings` de KeePassXC (pestañas General / Security / Int
 - [ ] Selector explícito de idioma en Ajustes (hoy: detección del sistema + toggle manual ES/EN).
 
 Quedan fuera de alcance salvo decisión explícita posterior: integración con navegador (extensión), sync LAN/la nube y las pestañas Integration / Server-Service Integration de KeePassXC.
+
+## 11. Trabajo completado posterior al cierre
+
+Lotes entregados después de cerrar la Fase 1 (commits en `main`):
+
+- **`052538a` — i18n ES/EN + tema claro/oscuro:** diccionario de frases con llave en español y
+  `EN_STRINGS` para inglés, detección del idioma del sistema con override manual persistido en
+  `localStorage` (`vaultix.lang`), provider de tema (`vaultix.theme`), controles en la topbar,
+  paleta oscura en CSS y tests envueltos en los providers (`renderWithProviders`).
+- **`4760274` — tema oscuro en formularios + auto-detección de plantilla:** 20 reglas de CSS con
+  `background: white` fijo tokenizadas a `var(--surface)` (los QR siguen en blanco por contraste);
+  detección case-insensitive por presencia de campos característicos (`detectTemplateId`),
+  re-inferencia de plantilla al cargar registros existentes y switch en vivo al agregar campos
+  personalizados en el editor; mapeo `SSID`/`BSSID` de KDBX ↔ `ssid`/`bssid` del frontend.
+- **`bdb0d6b` — performance:** mediciones con la bóveda real de 5.8 KB: Argon2id (64 MiB, t2,
+  1 lane) ≈ 610 ms por invocación y el crate `keepass` lo re-ejecuta en cada open y cada save
+  (`format/kdbx4/dump.rs`); el frontend no es el cuello de botella (unlock→lista 67 ms con 36
+  entradas, cambio de plantilla 8 ms). Cambios: `vault_open`/`vault_create` en
+  `tauri::async_runtime::spawn_blocking`; `KdfParams::default` con hasta 4 lanes (rust-argon2
+  reparte los 64 MiB totales entre lanes y trae crossbeam activo por defecto, así que las bóvedas
+  nuevas abren/guardan ~3-4× más rápido; las existentes conservan los parámetros de su header);
+  botón de guardar del editor con estado "Guardando cambios" y cierre del editor solo tras resolver.
+- **`fb80d1a` — cierre documental:** README a "Fase 1 completada", matriz de interop omitida por
+  decisión y backlog de ajustes avanzados en §10.
+
+Notas para fases futuras: el costo del KDF en bóvedas existentes queda fijado por el header (un
+re-cifrado con otros parámetros sería la palanca); el autoguardado y los backups rotativos están
+en §10 (oleada 2).
