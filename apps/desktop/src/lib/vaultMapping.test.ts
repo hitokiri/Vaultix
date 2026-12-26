@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import type { RpcEntry, RpcField } from "./tauri";
+import { mapRpcEntry, mapRpcEntries } from "./vaultMapping";
+
+function field(key: string, value: string, protectedField = false): RpcField {
+  return { key, value, protected: protectedField };
+}
+
+function rpcEntry(overrides: Partial<RpcEntry> = {}): RpcEntry {
+  return {
+    id: "entry-1",
+    title: "GitHub",
+    tags: [],
+    favorite: false,
+    templateId: null,
+    updatedAt: "2026-12-25T10:00:00+00:00",
+    fields: [],
+    ...overrides,
+  };
+}
+
+describe("mapRpcEntry", () => {
+  it("mapea los campos estándar de KeePass a claves del frontend", () => {
+    const entry = mapRpcEntry(
+      rpcEntry({
+        fields: [
+          field("UserName", "hiko@example.com"),
+          field("Password", "hunter2", true),
+          field("URL", "https://github.com"),
+          field("Notes", "cuenta principal"),
+        ],
+      }),
+    );
+
+    expect(entry.title).toBe("GitHub");
+    expect(entry.fields).toEqual({
+      username: "hiko@example.com",
+      password: "hunter2",
+      url: "https://github.com",
+      notes: "cuenta principal",
+    });
+    expect(entry.extraFields).toEqual([]);
+  });
+
+  it("manda los campos desconocidos a extraFields según si están protegidos", () => {
+    const entry = mapRpcEntry(
+      rpcEntry({
+        fields: [field("custom.plain", "visible"), field("custom.secret", "oculto", true)],
+      }),
+    );
+
+    expect(entry.fields).toEqual({});
+    expect(entry.extraFields).toEqual([
+      {
+        key: "custom.plain",
+        label: "Custom.plain",
+        kind: "text",
+        sensitive: false,
+        section: "Campos personalizados",
+      },
+      {
+        key: "custom.secret",
+        label: "Custom.secret",
+        kind: "secret",
+        sensitive: true,
+        section: "Campos personalizados",
+      },
+    ]);
+  });
+
+  it("conserva el templateId cuando es una plantilla integrada e ignora los desconocidos", () => {
+    expect(mapRpcEntry(rpcEntry({ templateId: "passkey" })).templateId).toBe("passkey");
+    expect(mapRpcEntry(rpcEntry({ templateId: "plantilla-fantasma" })).templateId).toBe("login");
+  });
+
+  it("infiere la plantilla a partir de los campos presentes", () => {
+    expect(mapRpcEntry(rpcEntry({ fields: [field("UserName", "ana"), field("Password", "x", true)] })).templateId).toBe(
+      "login",
+    );
+    expect(
+      mapRpcEntry(
+        rpcEntry({
+          fields: [
+            field("KPEX_PASSKEY_RELYING_PARTY", "github.com"),
+            field("KPEX_PASSKEY_CREDENTIAL_ID", "abc123", true),
+          ],
+        }),
+      ).templateId,
+    ).toBe("passkey");
+    expect(mapRpcEntry(rpcEntry({ fields: [field("content", "secreto", true)] })).templateId).toBe("secure-note");
+    expect(mapRpcEntry(rpcEntry({ fields: [field("cardNumber", "4111", true)] })).templateId).toBe("credit-card");
+    expect(mapRpcEntry(rpcEntry({ fields: [field("ssid", "MiRed"), field("password", "x", true)] })).templateId).toBe(
+      "wifi",
+    );
+  });
+
+  it("transporta favoritos, etiquetas, fecha de actualización y vencimiento", () => {
+    const entries = mapRpcEntries([
+      rpcEntry({
+        id: "a",
+        tags: ["dev", "trabajo"],
+        favorite: true,
+        updatedAt: "2026-12-24T08:00:00+00:00",
+        fields: [field("expiresAt", "2027-01-31")],
+      }),
+      rpcEntry({ id: "b", updatedAt: null }),
+    ]);
+
+    expect(entries).toHaveLength(2);
+    expect(entries[0].favorite).toBe(true);
+    expect(entries[0].tags).toEqual(["dev", "trabajo"]);
+    expect(entries[0].updatedAt).toBe("2026-12-24T08:00:00+00:00");
+    expect(entries[0].expiresAt).toBe("2027-01-31");
+    expect(entries[1].updatedAt).toBe("");
+    expect(entries[1].expiresAt).toBeUndefined();
+  });
+});

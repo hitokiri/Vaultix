@@ -1,0 +1,8 @@
+[package]
+name = "kdbx-roundtrip"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+chrono = "0.4"
+keepass = { version = "0.18.9", features = ["save_kdbx4", "challenge_response"] }

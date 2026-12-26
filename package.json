@@ -1,0 +1,24 @@
+{
+  "name": "vaultix",
+  "private": true,
+  "version": "0.0.1",
+  "license": "GPL-3.0-only",
+  "workspaces": [
+    "apps/desktop"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @vaultix/desktop",
+    "build": "npm run build -w @vaultix/desktop",
+    "preview": "npm run preview -w @vaultix/desktop",
+    "tauri": "npm run tauri -w @vaultix/desktop",
+    "test": "npm run test -w @vaultix/desktop",
+    "test:coverage": "npm run test:coverage -w @vaultix/desktop",
+    "typecheck": "npm run typecheck -w @vaultix/desktop"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6"
+  }
+}

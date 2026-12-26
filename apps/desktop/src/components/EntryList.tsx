@@ -30,7 +30,7 @@ function summarizeValue(kind: string, value: string, sensitive: boolean | undefi
   }
   switch (kind) {
     case "url":
-      return value.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+      return value.replace(/^https?:\/\//, "").split("/")[0];
     case "date":
       return formatDate(value);
     case "monthYear":

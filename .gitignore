@@ -1,0 +1,12 @@
+node_modules
+dist
+target
+*.kdbx
+*.key
+.DS_Store
+.vite
+coverage
+.scannerwork
+*.tsbuildinfo
+.playwright-mcp
+sonar-project.properties

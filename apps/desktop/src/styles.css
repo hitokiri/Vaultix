@@ -707,6 +707,46 @@ a {
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
 }
 
+.wifi-panel {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.wifi-qr {
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  line-height: 0;
+}
+
+.wifi-qr svg {
+  width: 150px;
+  height: 150px;
+}
+
+.wifi-panel-info {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 220px;
+  flex: 1;
+}
+
+.wifi-panel-copy {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.wifi-panel-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .section-title {
   margin: 0 0 12px;
   font-size: 10.5px;
@@ -2069,6 +2109,25 @@ a {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.lock-keyfile-format {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.lock-keyfile-format select {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
 }
 
 .lock-link {

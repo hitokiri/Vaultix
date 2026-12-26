@@ -1,0 +1,118 @@
+# Plan — Fase 1: Core Rust + Tauri + KDBX reales
+
+Estado: propuesta para revisión. Continuación de la Fase 0 (prototipo UI-first con mocks).
+
+## 1. Punto de partida
+
+- Prototipo React 19 + TypeScript + Vite funcionando con bóveda y archivos KDBX mock (`apps/desktop/src/data/`).
+- `npm test` (12 tests UI), `npm run typecheck` y `npm run build` en verde.
+- Spikes completos: `kdbx-roundtrip` (crate `keepass` 0.18.9, round-trip KDBX 4.1 verificado) y `yubikey-mock` (algoritmo KeePassXC documentado).
+- Spikes en diseño: `webauthn-prf`, `browser-extension`, `sync-conflict` (no bloquean esta fase).
+
+## 2. Objetivo de la Fase 1
+
+Reemplazar los mocks de bóveda y archivos por un core Rust real: abrir, crear y guardar archivos KDBX 4.1 legibles por KeePassXC/KeePassDX, integrados en la app desktop vía Tauri 2.
+
+**No objetivos (quedan para fases posteriores):** YubiKey/passkey nativos (Fase 2), keychain del sistema, sync, extensión de navegador, importación/exportación de otros formatos (Fase 3+).
+
+## 3. Arquitectura propuesta
+
+### 3.1 Workspace Rust
+
+```text
+Cargo.toml (workspace)
+crates/
+  vaultix-core/        Librería: KDBX, clave compuesta, modelo de datos
+apps/
+  desktop/
+    src-tauri/         Binario Tauri 2: comandos IPC + estado de la bóveda
+```
+
+Responsabilidades de `vaultix-core` (sin dependencia de Tauri, testeable sola):
+
+- `vault::open(path, credentials) -> Vault` / `vault::save(&mut Vault, path)` / `vault::create(path, master_key, kdf_params)`.
+- Clave compuesta: contraseña + keyfile opcional. La ruta de clave se diseña detrás de un trait (`KeySource`) para que el adaptador de challenge-response de KeePassXC (Fase 2) se enchufe sin tocar el resto.
+- KDF: Argon2id por defecto al escribir (KDBX 4.1); al leer soportar los parámetros que traiga el archivo (Argon2id/Argon2d/AES-KDF) para compatibilidad.
+- Mapeo modelo dinámico ↔ KDBX: plantillas de Vaultix como custom fields (protegidos los sensibles), `KPEX_PASSKEY_*` para passkeys, tags y custom data (string y binario) preservados en round-trip.
+
+### 3.2 Puente Tauri
+
+- Estado gestionado (`Mutex<Vault>` en Tauri state): la bóveda abierta vive en el proceso Rust; el frontend no recibe la bóveda completa en cada llamada.
+- Comandos IPC iniciales:
+  - `vault_open(path, password, keyfile?)`, `vault_create(path, password, keyfile?, kdf?)`, `vault_save(path)`, `vault_close()`
+  - `entries_list(filter?)`, `entries_get(id)`, `entry_upsert(entry)`, `entry_delete(id)`
+  - Recientes: `recent_list()`, `recent_add(path)` — JSON simple en el dir de datos de la app.
+- Diálogos de archivo abiertos/guardar vía plugins oficiales de Tauri.
+- Errores tipados (contraseña incorrecta, archivo corrupto, KDF no soportado) serializados como eventos/códigos estables para la UI.
+
+### 3.3 Frontend
+
+- Nuevo cliente `apps/desktop/src/lib/tauri.ts` con detección de entorno: con Tauri usa IPC; sin Tauri (tests de Vitest/jsdom) cae a un adaptador mock existente.
+- `src/data/files.ts` y `mockVault.ts` quedan solo como backend de tests; la app real lee/escribe disco.
+- **Decisión:** no existe modo web puro como modo soportado; la app corre solo sobre Tauri + Rust. Los mocks existen únicamente para los tests.
+
+## 4. Decisiones técnicas ya tomadas (de los spikes)
+
+1. **KDBX 4.1 obligatorio**, crate `keepass` 0.18.9 con feature `save_kdbx4`.
+2. **No usar `LocalChallenge` del crate**: es incompatible con KeePassXC (sin padding PKCS#7 a 64 bytes y hash distinto). La Fase 2 llevará un adaptador propio o parche del crate; por eso `KeySource` es un trait desde el día uno.
+3. Semántica KeePassXC documentada y portada en el spike `yubikey-mock` (SHA-256(elementos estáticos || SHA-256(respuesta)); en KDBX4+ el challenge entra antes del KDF).
+4. Round-trip verificado para: campos protegidos, custom fields, tags, custom data de entrada y meta, metadatos de base de datos.
+
+## 5. Milestones
+
+### M1 — Core Rust con round-trip real ✅ (completado)
+Portar `spikes/kdbx-roundtrip` a `crates/vaultix-core` con fixtures:
+- Abrir un `.kdbx` real, editar, guardar, reabrir.
+- Tests: round-trip de campos protegidos/custom/tags/custom data; error en contraseña incorrecta; creación de vault nuevo.
+- Criterio: `cargo test` verde en CI. Fixtures generados en runtime (temp dir); la verificación con un `.kdbx` creado por KeePassXC real queda para la matriz de interop de M5 (keepassxc-cli no disponible en el entorno de desarrollo actual).
+
+### M2 — Scaffold Tauri 2 + apertura/guardado desde la UI ✅ (completado)
+- `apps/desktop/src-tauri` con comandos `vault_open/create/save/close` (+ `entries_list` de solo lectura, `recent_list` y `wifi_connect`).
+- Login de la app apunta a archivos reales del disco (diálogos de Tauri), reemplazando `files.ts` mock en runtime.
+- Archivos recientes: el login muestra el último vault abierto y una lista de recientes (`recent_list`, JSON en el dir de datos de la app).
+- Criterio: crear un vault desde Vaultix, abrirlo en KeePassXC con la misma contraseña, y viceversa.
+
+Notas de cierre:
+- El modo real se detecta con `isTauri()`; en Vitest/jsdom la app sigue usando mocks (22 tests verdes).
+- Extensión entregada: plantilla Wi-Fi con panel "Compartir y conectar" — QR estándar `WIFI:T:...;S:...;P:...;H:...;;` (escaneable desde el teléfono), descarga del QR en SVG, e inferencia de plantilla por campo `ssid`.
+- Comando `wifi_connect` para conectar el equipo anfitrión sin duplicar conexiones: Linux (`nmcli`, chequea perfiles `802-11-wireless` existentes), macOS (`networksetup -setairportnetwork`, chequea redes preferidas), Windows (`netsh wlan add profile` con perfil XML + `netsh wlan connect`; WPA3-SAE no soportado por netsh → error claro). Parsers y constructor XML con tests unitarios; la ruta Windows no se pudo ejecutar en el entorno de desarrollo (solo Linux).
+- La edición sobre archivos reales (favoritos, guardar/crear/borrar entradas) queda gateada con aviso hasta M4; M2 es apertura/creación/listado de solo lectura.
+- La prueba de interop con KeePassXC queda diferida a M5 (keepassxc-cli no disponible en el entorno de desarrollo), igual que en M1.
+- Ajuste de dependencias: `vitest` alineado a `^5.1.2` y `@vitejs/plugin-react` a `^6.4.0` (peer de `vite@8`); instalación limpia con hoisting correcto para `@testing-library/jest-dom`.
+
+### M3 — Keyfile y robustez de clave ✅ (completado)
+- Soporte de keyfile (archivo y hexadecimal) en `KeySource`.
+- Manejo de errores: contraseña incorrecta, keyfile ausente, archivo corrupto, KDF no reconocido.
+- Criterio: matriz de errores probada; mensajes claros en la UI.
+- Hecho: `MasterKey::from_hex_keyfile` + `decode_hex_keyfile` (valida UTF-8, largo par, dígitos hex); `KeyfileNotFound` cuando el archivo no existe; nuevas variantes `InvalidKeyfile` y `CorruptedFile { path, source }` en `CoreError`; `from_open_error` ahora recibe el `path` y clasifica el error real de apertura. Comandos `vault_open`/`vault_create` aceptan `keyfile_format` (`"raw"` | `"hex"`); selector Binario/Hexadecimal en la UI de desbloqueo. Tests: `crates/vaultix-core/tests/error_matrix.rs` (6 casos: hex válido/inválido, keyfile ausente, round-trip con hex, archivo basura/truncado → `CorruptedFile`).
+
+### M4 — CRUD de entradas sobre el modelo dinámico
+- `entries_*` / `entry_*`: alta, baja, edición y borrado con mapeo completo a plantillas, campos protegidos, `KPEX_PASSKEY_*`, tags y custom data binarios.
+- Criterio: editar una entrada en Vaultix y verla correcta en KeePassXC/KeePassDX 4.2+; passkeys visibles en ambos.
+
+### M5 — Migración final, empaquetado y verificación de interop
+- Eliminar el camino mock de la app real (queda solo para tests).
+- Empaquetado con Tauri bundler: AppImage (Linux), MSI/EXE (Windows), DMG (macOS). Desarrollo se sigue haciendo con `tauri dev`.
+- Matriz de verificación manual documentada: vault creado/abierto/editado por Vaultix ↔ KeePassXC ↔ KeePassDX.
+- Actualizar README (estado "Fase 1") y este documento con lo aprendido.
+
+## 6. Riesgos y mitigaciones
+
+| Riesgo | Mitigación |
+| --- | --- |
+| Límites del crate `keepass` (challenge-response, variantes de header KDF) | Adaptador propio detrás de `KeySource`; parche del crate solo si es inevitable; tests de interop desde M1. |
+| Serialización IPC de campos binarios (custom data) | Codificación definida en el contrato IPC (base64 o payload crudo de Tauri); test de round-trip binario en M4. |
+| Bóvedas grandes en memoria | Fase 1: carga completa (caso típico de usuarios personales); medición en M5 y optimización posterior si hace falta. |
+| Dependencias de Tauri en Linux (webkit2gtk) | Documentar prerequisitos por plataforma; los tests de UI corren en jsdom sin Tauri (mocks como fixtures). |
+
+## 7. Verificación y CI
+
+- `cargo test` (workspace) + `npm test` + `npm run typecheck` + `npm run build`.
+- Prueba manual de interop al cierre de cada milestone M2–M5 (KeePassXC como referencia).
+
+## 8. Decisiones de planeación (resueltas)
+
+1. **Solo Rust/Tauri:** no hay modo web puro como modo soportado; la app requiere Tauri + Rust. Los mocks quedan únicamente como fixtures de tests (Vitest/jsdom).
+2. **Archivos recientes sí:** el login muestra el último vault abierto y una lista de recientes (JSON simple en el dir de datos de la app).
+3. **Empaquetado al cierre de Fase 1:** desarrollo con `tauri dev`; release con Tauri bundler → AppImage (Linux), MSI/EXE (Windows), DMG (macOS).
+4. **Versión móvil en planeación:** la app para Android/iOS no forma parte de la Fase 1; se evaluará en una fase posterior (posible base: Tauri 2 móvil o app nativa que consuma el mismo core Rust). Mientras tanto, el QR `WIFI:` de la plantilla Wi-Fi ya cubre el aprovisionamiento de teléfonos.

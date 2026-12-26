@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Cloud, Lock, RefreshCw, Search, X } from "lucide-react";
 import type { CategoryId, Template, VaultData, VaultEntry } from "./types";
-import { CATEGORIES, getAllFields, getTemplate } from "./data/templates";
+import { BUILTIN_TEMPLATES, CATEGORIES, getAllFields, getTemplate } from "./data/templates";
 import { MOCK_VAULT, createEntry } from "./data/mockVault";
+import { entriesList, isTauri, vaultClose, vaultCreate, vaultOpen, wifiConnect } from "./lib/tauri";
+import { mapRpcEntries } from "./lib/vaultMapping";
 import { Sidebar } from "./components/Sidebar";
 import { EntryList } from "./components/EntryList";
 import { EntryDetail } from "./components/EntryDetail";
@@ -14,15 +16,30 @@ import { Toast } from "./components/Toast";
 type CategoryFilter = CategoryId | "all" | "favorites";
 type ToastState = { id: number; message: string; tone: "success" | "info" };
 
+interface RealUnlockOptions {
+  path: string;
+  password: string;
+  keyfile?: string | null;
+  keyfileFormat?: "raw" | "hex" | null;
+  create?: boolean;
+}
+
 const SECRET_SEARCH_KINDS = new Set(["password", "secret", "cvv", "pin", "privateKey", "totp"]);
 
+const REAL_MODE = isTauri();
+const M4_MESSAGE = "La edición sobre archivos reales llega en M4 (CRUD de entradas)";
+
+const EMPTY_REAL_VAULT: VaultData = { name: "", entries: [], templates: BUILTIN_TEMPLATES };
+
 export default function App() {
-  const [vault, setVault] = useState<VaultData>(MOCK_VAULT);
+  const [vault, setVault] = useState<VaultData>(REAL_MODE ? EMPTY_REAL_VAULT : MOCK_VAULT);
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>("all");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(MOCK_VAULT.entries[0]?.id ?? null);
-  const [locked, setLocked] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    REAL_MODE ? null : (MOCK_VAULT.entries[0]?.id ?? null),
+  );
+  const [locked, setLocked] = useState(REAL_MODE);
   const [showNewEntry, setShowNewEntry] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -107,6 +124,54 @@ export default function App() {
     setToast({ id: Date.now(), message, tone });
   }
 
+  async function handleRealUnlock(options: RealUnlockOptions): Promise<string | null> {
+    try {
+      const info = options.create
+        ? await vaultCreate(options.path, options.password, options.keyfile, options.keyfileFormat)
+        : await vaultOpen(options.path, options.password, options.keyfile, options.keyfileFormat);
+      const entries = await entriesList();
+      setVault({ name: info.name, entries: mapRpcEntries(entries), templates: BUILTIN_TEMPLATES });
+      setSelectedCategory("all");
+      setSelectedTag(null);
+      setSearch("");
+      setSelectedId(entries[0]?.id ?? null);
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  async function handleLock() {
+    if (REAL_MODE) {
+      try {
+        await vaultClose();
+      } catch {
+        // cerrar la sesión falló; bloqueamos igual
+      }
+    }
+    setLocked(true);
+  }
+
+  async function handleConnectWifi(entry: VaultEntry): Promise<string | null> {
+    try {
+      const result = await wifiConnect(
+        entry.fields.ssid ?? "",
+        entry.fields.password ?? "",
+        entry.fields.security ?? "WPA2",
+      );
+      showToast(result.message, result.status === "connected" ? "success" : "info");
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  function guardRealModeEdit(): boolean {
+    if (!REAL_MODE) return true;
+    showToast(M4_MESSAGE, "info");
+    return false;
+  }
+
   function handleSelectCategory(category: CategoryFilter) {
     setSelectedCategory(category);
     setSelectedTag(null);
@@ -118,6 +183,7 @@ export default function App() {
   }
 
   function handleToggleFavorite(id: string) {
+    if (!guardRealModeEdit()) return;
     const target = vault.entries.find((entry) => entry.id === id);
     if (!target) return;
     setVault((current) => ({
@@ -130,6 +196,7 @@ export default function App() {
   }
 
   function handleSaveEntry(updated: VaultEntry) {
+    if (!guardRealModeEdit()) return;
     setVault((current) => ({
       ...current,
       entries: current.entries.map((entry) => (entry.id === updated.id ? updated : entry)),
@@ -139,6 +206,7 @@ export default function App() {
   }
 
   function handleDeleteEntry(id: string) {
+    if (!guardRealModeEdit()) return;
     const target = vault.entries.find((entry) => entry.id === id);
     if (!target) return;
     if (!window.confirm(`¿Eliminar “${target.title}”? Esta acción no se puede deshacer en el prototipo.`)) return;
@@ -151,6 +219,7 @@ export default function App() {
   }
 
   function handleCreateEntry(templateId: string, title: string) {
+    if (!guardRealModeEdit()) return;
     const id = `entry-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
     const entry = createEntry(templateId, title, id);
     setVault((current) => ({ ...current, entries: [entry, ...current.entries] }));
@@ -163,6 +232,7 @@ export default function App() {
   }
 
   function handleCreateTemplate(template: Template) {
+    if (!guardRealModeEdit()) return;
     setVault((current) => ({ ...current, templates: [...current.templates, template] }));
     showToast(`Plantilla “${template.name}” creada`);
   }
@@ -187,7 +257,14 @@ export default function App() {
   }
 
   if (locked) {
-    return <LockScreen vaultName={vault.name} onUnlock={() => setLocked(false)} />;
+    return (
+      <LockScreen
+        vaultName={vault.name}
+        onUnlock={() => setLocked(false)}
+        realMode={REAL_MODE}
+        onRealUnlock={handleRealUnlock}
+      />
+    );
   }
 
   return (
@@ -233,7 +310,7 @@ export default function App() {
               <RefreshCw size={15} className={syncing ? "spin" : undefined} aria-hidden="true" />
               Sincronizar
             </button>
-            <button type="button" className="ghost-button small" onClick={() => setLocked(true)}>
+            <button type="button" className="ghost-button small" onClick={() => void handleLock()}>
               <Lock size={15} aria-hidden="true" />
               Bloquear
             </button>
@@ -261,6 +338,7 @@ export default function App() {
                 onSave={handleSaveEntry}
                 onDelete={handleDeleteEntry}
                 onToggleFavorite={handleToggleFavorite}
+                onConnectWifi={REAL_MODE ? handleConnectWifi : undefined}
               />
             ) : (
               <div className="empty-detail">

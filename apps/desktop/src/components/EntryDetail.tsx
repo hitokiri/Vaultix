@@ -7,6 +7,7 @@ import { Icon } from "./Icon";
 import { EntryHero, HERO_KEYS } from "./EntryHero";
 import { FieldValue } from "./FieldValue";
 import { EntryEdit } from "./EntryEdit";
+import { WifiPanel } from "./WifiPanel";
 
 interface EntryDetailProps {
   entry: VaultEntry;
@@ -16,6 +17,7 @@ interface EntryDetailProps {
   onSave: (entry: VaultEntry) => void;
   onDelete: (id: string) => void;
   onToggleFavorite: (id: string) => void;
+  onConnectWifi?: (entry: VaultEntry) => Promise<string | null>;
 }
 
 export function EntryDetail({
@@ -26,6 +28,7 @@ export function EntryDetail({
   onSave,
   onDelete,
   onToggleFavorite,
+  onConnectWifi,
 }: EntryDetailProps) {
   const [editing, setEditing] = useState(false);
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
@@ -130,6 +133,8 @@ export function EntryDetail({
             copiedKey={copiedKey}
           />
         ) : null}
+
+        {template.id === "wifi" ? <WifiPanel entry={entry} onConnectWifi={onConnectWifi} /> : null}
 
         {sections.map((section) => (
           <section className="detail-section" key={section.title}>

@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   ArrowRight,
   Database,
@@ -16,12 +16,23 @@ import {
   Vault,
 } from "lucide-react";
 import { INITIAL_FILES, formatFileSize, type VaultFile } from "../data/files";
+import { pickKdbxFile, pickKeyfile, pickSaveLocation, recentList, recentToFile } from "../lib/tauri";
 import { CreateFileModal } from "./CreateFileModal";
 import { FileLibraryModal } from "./FileLibraryModal";
+
+interface RealUnlockOptions {
+  path: string;
+  password: string;
+  keyfile?: string | null;
+  keyfileFormat?: "raw" | "hex" | null;
+  create?: boolean;
+}
 
 interface LockScreenProps {
   vaultName: string;
   onUnlock: () => void;
+  realMode?: boolean;
+  onRealUnlock?: (options: RealUnlockOptions) => Promise<string | null>;
 }
 
 type UnlockMethod = "password" | "yubikey" | "passkey";
@@ -61,25 +72,73 @@ function PasskeyQr() {
   );
 }
 
-export function LockScreen({ vaultName, onUnlock }: LockScreenProps) {
-  const [files, setFiles] = useState<VaultFile[]>(INITIAL_FILES);
-  const [activeFile, setActiveFile] = useState<VaultFile>(INITIAL_FILES[0]);
+function baseName(path: string): string {
+  return path.split("/").pop() ?? path;
+}
+
+export function LockScreen({ vaultName, onUnlock, realMode = false, onRealUnlock }: LockScreenProps) {
+  const [files, setFiles] = useState<VaultFile[]>(realMode ? [] : INITIAL_FILES);
+  const [activeFile, setActiveFile] = useState<VaultFile | null>(realMode ? null : INITIAL_FILES[0]);
   const [method, setMethod] = useState<UnlockMethod>("password");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [keyfile, setKeyfile] = useState<string | null>(null);
+  const [keyfileFormat, setKeyfileFormat] = useState<"raw" | "hex">("raw");
   const [showFileLibrary, setShowFileLibrary] = useState(false);
   const [showCreateFile, setShowCreateFile] = useState(false);
   const [pending, setPending] = useState<PendingMethod | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const keyfileInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    passwordInputRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!realMode) return;
+    let cancelled = false;
+    recentList()
+      .then((recents) => {
+        if (cancelled) return;
+        const mapped = recents.map(recentToFile);
+        setFiles(mapped);
+        setActiveFile((current) => current ?? mapped[0] ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [realMode]);
 
   function selectFile(file: VaultFile) {
     setActiveFile(file);
     setShowFileLibrary(false);
     setPending(null);
     setStatus(`Base seleccionada: ${file.name}`);
+  }
+
+  async function handleBrowse() {
+    if (!realMode) {
+      fileInputRef.current?.click();
+      return;
+    }
+    const path = await pickKdbxFile();
+    if (!path) return;
+    selectFile({ id: path, name: baseName(path), path, size: "—", modifiedAt: "Ahora" });
+  }
+
+  async function handleKeyfilePick() {
+    if (!realMode) {
+      keyfileInputRef.current?.click();
+      return;
+    }
+    const path = await pickKeyfile();
+    if (!path) return;
+    setKeyfile(path);
+    setStatus(`Archivo llave cargado: ${baseName(path)}`);
   }
 
   function handleFileInput(event: ChangeEvent<HTMLInputElement>) {
@@ -106,7 +165,22 @@ export function LockScreen({ vaultName, onUnlock }: LockScreenProps) {
     setStatus(`Archivo llave cargado: ${file.name}`);
   }
 
-  function handleCreateFile(name: string, location: string) {
+  async function handleCreateFile(name: string, location: string, password: string) {
+    if (realMode) {
+      const path = await pickSaveLocation(name);
+      if (!path || !onRealUnlock) return;
+      setBusy(true);
+      setStatus(null);
+      const error = await onRealUnlock({ path, password, create: true });
+      setBusy(false);
+      if (error) {
+        setStatus(error);
+        return;
+      }
+      onUnlock();
+      return;
+    }
+
     const created: VaultFile = {
       id: `file-${Date.now()}`,
       name,
@@ -129,12 +203,37 @@ export function LockScreen({ vaultName, onUnlock }: LockScreenProps) {
     setStatus(null);
   }
 
-  function handlePasswordSubmit(event: FormEvent) {
+  async function handlePasswordSubmit(event: FormEvent) {
     event.preventDefault();
+    if (!realMode) {
+      onUnlock();
+      return;
+    }
+    if (!activeFile) {
+      setStatus("Elegí una base KDBX primero.");
+      return;
+    }
+    if (!onRealUnlock) return;
+    setBusy(true);
+    setStatus(null);
+    const error = await onRealUnlock({ path: activeFile.path, password, keyfile, keyfileFormat });
+    setBusy(false);
+    if (error) {
+      setStatus(error);
+      return;
+    }
     onUnlock();
   }
 
   function handleStartPending(next: PendingMethod) {
+    if (realMode) {
+      setStatus(
+        next === "yubikey"
+          ? "El desbloqueo con YubiKey se habilita en una fase posterior."
+          : "El desbloqueo con passkey se habilita en una fase posterior.",
+      );
+      return;
+    }
     setPending(next);
     setStatus(
       next === "yubikey"
@@ -170,7 +269,7 @@ export function LockScreen({ vaultName, onUnlock }: LockScreenProps) {
         <form className="lock-card" onSubmit={handlePasswordSubmit}>
           <div className="lock-card-head">
             <span className="eyebrow">Bóveda bloqueada</span>
-            <h1>{vaultName}</h1>
+            <h1>{vaultName || (realMode ? "Abrí tu bóveda" : "Vaultix")}</h1>
             <p className="lock-copy">Elegí un método para desbloquear el archivo.</p>
           </div>
 
@@ -179,8 +278,8 @@ export function LockScreen({ vaultName, onUnlock }: LockScreenProps) {
               <Database size={19} aria-hidden="true" />
             </span>
             <span className="lock-file-text">
-              <strong>{activeFile.name}</strong>
-              <span>{activeFile.path}</span>
+              <strong>{activeFile?.name ?? "Ninguna base seleccionada"}</strong>
+              <span>{activeFile?.path ?? "Buscá un archivo .kdbx o creá uno nuevo."}</span>
             </span>
             <button
               type="button"
@@ -248,7 +347,7 @@ export function LockScreen({ vaultName, onUnlock }: LockScreenProps) {
                     onChange={(event) => setPassword(event.target.value)}
                     placeholder="••••••••••••"
                     autoComplete="current-password"
-                    autoFocus
+                    ref={passwordInputRef}
                   />
                   <button
                     type="button"
@@ -265,21 +364,49 @@ export function LockScreen({ vaultName, onUnlock }: LockScreenProps) {
                 <button
                   type="button"
                   className="lock-link"
-                  onClick={() => keyfileInputRef.current?.click()}
+                  onClick={() => void handleKeyfilePick()}
                 >
                   <FileKey2 size={14} aria-hidden="true" />
                   {keyfile ? `Keyfile: ${keyfile}` : "Usar archivo llave"}
                 </button>
                 {keyfile ? (
-                  <button type="button" className="lock-link subtle" onClick={() => setKeyfile(null)}>
+                  <button
+                    type="button"
+                    className="lock-link subtle"
+                    onClick={() => {
+                      setKeyfile(null);
+                      setKeyfileFormat("raw");
+                    }}
+                  >
                     Quitar
                   </button>
                 ) : null}
+                {keyfile && realMode ? (
+                  <label className="lock-keyfile-format">
+                    <span>Formato</span>
+                    <select
+                      value={keyfileFormat}
+                      onChange={(event) => setKeyfileFormat(event.target.value as "raw" | "hex")}
+                    >
+                      <option value="raw">Binario</option>
+                      <option value="hex">Hexadecimal</option>
+                    </select>
+                  </label>
+                ) : null}
               </div>
 
-              <button type="submit" className="primary-button lock-submit">
-                Desbloquear
-                <ArrowRight size={17} aria-hidden="true" />
+              <button type="submit" className="primary-button lock-submit" disabled={busy}>
+                {busy ? (
+                  <>
+                    <Loader2 size={17} className="spin" aria-hidden="true" />
+                    Desbloqueando…
+                  </>
+                ) : (
+                  <>
+                    Desbloquear
+                    <ArrowRight size={17} aria-hidden="true" />
+                  </>
+                )}
               </button>
             </div>
           ) : null}
@@ -385,7 +512,11 @@ export function LockScreen({ vaultName, onUnlock }: LockScreenProps) {
             </p>
           ) : null}
 
-          <p className="lock-hint">Prototipo Fase 0: los métodos de hardware y passkey están simulados en la UI.</p>
+          <p className="lock-hint">
+            {realMode
+              ? "Bóvedas KDBX 4.1 reales cifradas con Argon2id. Los métodos de hardware y passkey llegan en fases posteriores."
+              : "Prototipo Fase 0: los métodos de hardware y passkey están simulados en la UI."}
+          </p>
 
           <div className="lock-badges">
             <span className="pill pill-neutral">
@@ -417,9 +548,9 @@ export function LockScreen({ vaultName, onUnlock }: LockScreenProps) {
       {showFileLibrary ? (
         <FileLibraryModal
           files={files}
-          activeFileId={activeFile.id}
+          activeFileId={activeFile?.id ?? ""}
           onSelect={selectFile}
-          onBrowse={() => fileInputRef.current?.click()}
+          onBrowse={() => void handleBrowse()}
           onCreate={() => {
             setShowFileLibrary(false);
             setShowCreateFile(true);
@@ -432,6 +563,7 @@ export function LockScreen({ vaultName, onUnlock }: LockScreenProps) {
         <CreateFileModal
           onClose={() => setShowCreateFile(false)}
           onCreate={handleCreateFile}
+          realMode={realMode}
         />
       ) : null}
     </div>

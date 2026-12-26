@@ -1,0 +1,15 @@
+[package]
+name = "vaultix-core"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Core de Vaultix: bóvedas KDBX 4.1, llave maestra y modelo de datos"
+
+[dependencies]
+keepass = { version = "0.18.9", features = ["save_kdbx4"] }
+argon2 = { package = "rust-argon2", version = "3.0" }
+thiserror = "2"
+zeroize = { version = "1", features = ["zeroize_derive"] }
+
+[dev-dependencies]
+chrono = "0.4"

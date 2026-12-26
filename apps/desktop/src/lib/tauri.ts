@@ -1,0 +1,130 @@
+import { invoke } from "@tauri-apps/api/core";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { formatFileSize } from "../data/files";
+import { formatRelativeTime } from "./format";
+
+export interface RpcField {
+  key: string;
+  value: string;
+  protected: boolean;
+}
+
+export interface RpcEntry {
+  id: string;
+  title: string;
+  tags: string[];
+  favorite: boolean;
+  templateId: string | null;
+  updatedAt: string | null;
+  fields: RpcField[];
+}
+
+export interface VaultInfo {
+  name: string;
+  path: string;
+  entryCount: number;
+}
+
+export interface RecentFileRaw {
+  path: string;
+  name: string;
+  openedAt: string;
+  sizeBytes: number | null;
+  modifiedAt: string | null;
+  exists: boolean;
+}
+
+export interface WifiConnectResult {
+  status: "connected" | "already-configured";
+  message: string;
+}
+
+export function isTauri(): boolean {
+  return "__TAURI_INTERNALS__" in window;
+}
+
+export type KeyfileFormat = "raw" | "hex";
+
+export function vaultOpen(
+  path: string,
+  password: string,
+  keyfile?: string | null,
+  keyfileFormat?: KeyfileFormat | null,
+): Promise<VaultInfo> {
+  return invoke<VaultInfo>("vault_open", {
+    path,
+    password,
+    keyfile: keyfile ?? null,
+    keyfileFormat: keyfileFormat ?? null,
+  });
+}
+
+export function vaultCreate(
+  path: string,
+  password: string,
+  keyfile?: string | null,
+  keyfileFormat?: KeyfileFormat | null,
+): Promise<VaultInfo> {
+  return invoke<VaultInfo>("vault_create", {
+    path,
+    password,
+    keyfile: keyfile ?? null,
+    keyfileFormat: keyfileFormat ?? null,
+  });
+}
+
+export function vaultSave(): Promise<void> {
+  return invoke<void>("vault_save");
+}
+
+export function vaultClose(): Promise<void> {
+  return invoke<void>("vault_close");
+}
+
+export function entriesList(): Promise<RpcEntry[]> {
+  return invoke<RpcEntry[]>("entries_list");
+}
+
+export function recentList(): Promise<RecentFileRaw[]> {
+  return invoke<RecentFileRaw[]>("recent_list");
+}
+
+export function wifiConnect(ssid: string, password: string, security: string): Promise<WifiConnectResult> {
+  return invoke<WifiConnectResult>("wifi_connect", { ssid, password, security });
+}
+
+export async function pickKdbxFile(): Promise<string | null> {
+  const selected = await open({
+    multiple: false,
+    directory: false,
+    filters: [{ name: "Bóvedas KDBX", extensions: ["kdbx"] }],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+export async function pickKeyfile(): Promise<string | null> {
+  const selected = await open({
+    multiple: false,
+    directory: false,
+    title: "Elegí el archivo llave",
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+export async function pickSaveLocation(defaultName: string): Promise<string | null> {
+  const selected = await save({
+    defaultPath: defaultName,
+    filters: [{ name: "Bóveda KDBX", extensions: ["kdbx"] }],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+export function recentToFile(raw: RecentFileRaw): import("../data/files").VaultFile {
+  return {
+    id: raw.path,
+    name: raw.name,
+    path: raw.path,
+    size: raw.sizeBytes !== null ? formatFileSize(raw.sizeBytes) : "—",
+    modifiedAt: raw.modifiedAt ? formatRelativeTime(raw.modifiedAt) : "—",
+  };
+}
