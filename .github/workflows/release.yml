@@ -1,6 +1,22 @@
+# Genera los instaladores en tres plataformas y, al subir una etiqueta v* (o a mano desde
+# Actions -> Release -> Run workflow), publica un Release con ellos:
+#
+#   - Linux: un .AppImage que funciona en cualquier distro (Ubuntu, Debian, Fedora, Arch...).
+#   - macOS (Apple Silicon): un .dmg con la app y el .app.tar.gz que usara el updater.
+#   - Windows (x64): instalador .exe (NSIS) e .msi.
+#
+# Los nombres los pone scripts/collect-bundles.mjs, que copia los bundles a ./instaladores:
+#   vaultix_0.1.0_amd64_linux.AppImage / vaultix_0.1.0_arm64_macOS.dmg / vaultix_0.1.0_x64_Windows.exe
+#
+# La firma (.sig) y el latest.json del updater llegaran cuando exista la configuracion del
+# plugin updater en tauri.conf.json y el secret TAURI_SIGNING_PRIVATE_KEY (como en
+# matematicas-teacher). Los jobs de plataforma son independientes: si uno falla, los demas
+# terminan y solo se omite la publicacion.
+
 name: Release
 
 on:
+  workflow_dispatch:
   push:
     tags: ["v*"]
 
@@ -8,40 +24,105 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    name: Build (${{ matrix.display }})
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-latest
-            display: linux
-          - os: windows-latest
-            display: windows
-          - os: macos-latest
-            display: macos
-    runs-on: ${{ matrix.os }}
+  linux:
+    name: Linux (AppImage, cualquier distro)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
-      - name: Instalar dependencias de Tauri (Linux)
-        if: matrix.os == 'ubuntu-latest'
+      - name: Dependencias del sistema
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+          sudo apt-get install -y build-essential curl wget file pkg-config cmake clang libclang-dev \
+            libwebkit2gtk-4.1-dev libssl-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev \
+            libasound2-dev patchelf libfuse2t64
       - uses: actions/setup-node@v5
         with:
           node-version: 26
           cache: npm
-      - name: Instalar dependencias
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Dependencias de npm
         run: npm ci
-      - name: Compilar y subir a la release
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compilar y empaquetar
+        run: npm run package:linux
+      - uses: actions/upload-artifact@v7
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Vaultix ${{ github.ref_name }}"
-          releaseBody: "Vaultix ${{ github.ref_name }} — artefactos sin firmar (firma y updater pendientes). Verificación de interop: docs/INTEROP-MATRIZ.md."
-          releaseDraft: true
-          prerelease: false
+          name: vaultix-linux
+          path: instaladores/*
+          if-no-files-found: error
+
+  macos:
+    name: macOS (Apple Silicon)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Dependencias de npm
+        run: npm ci
+      - name: Compilar y empaquetar
+        run: npm run package:mac
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vaultix-macos
+          path: instaladores/*
+          if-no-files-found: error
+
+  windows:
+    name: Windows (x64)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Dependencias de npm
+        run: npm ci
+      - name: Compilar y empaquetar
+        run: npm run package:win
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vaultix-windows
+          path: instaladores/*
+          if-no-files-found: error
+
+  release:
+    name: Publicar Release
+    needs: [linux, macos, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          path: instaladores
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: instaladores/*
+          body: |
+            ## ¿Qué versión descargo?
+
+            | Versión | Para quién |
+            |---|---|
+            | **linux** | Cualquier distro: Ubuntu, Debian, Fedora, Arch... El `.AppImage` no depende de ninguna. |
+            | **macOS** | Macs con Apple Silicon (M1-M4). |
+            | **Windows** | PCs con Windows 10/11 (x64). |
+
+            - `.AppImage`: `chmod +x vaultix_*_linux.AppImage && ./vaultix_*_linux.AppImage`
+            - `.dmg`: macOS -> abre el `.dmg`, arrastra **Vaultix** a *Aplicaciones*. Como no está firmada por Apple, macOS la bloquea la primera vez: en macOS 15 (Sequoia) ve a *Ajustes del Sistema → Privacidad y seguridad* y pulsa *Abrir igualmente*; en macOS 14, clic derecho → *Abrir*. También en Terminal: `xattr -dr com.apple.quarantine "/Applications/Vaultix.app"`.
+            - `.exe` / `.msi`: Windows -> ejecuta el instalador. Como no está firmado, SmartScreen puede avisar: *Más información* → *Ejecutar de todas formas*.
+
+            Artefactos sin firmar: la firma de binarios y el updater (`latest.json` + `.sig`) llegan en un milestone posterior. Verificación de interop: `docs/INTEROP-MATRIZ.md`.
