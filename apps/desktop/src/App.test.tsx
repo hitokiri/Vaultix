@@ -1,23 +1,178 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { mockTotpCode } from "./lib/format";
+import {
+  entriesList,
+  entryCreate,
+  entryDelete,
+  entryUpdate,
+  pickKdbxFile,
+  pickKeyfile,
+  pickSaveLocation,
+  recentList,
+  vaultClose,
+  vaultCreate,
+  vaultOpen,
+  wifiConnect,
+} from "./lib/tauri";
+import type { RecentFileRaw, RpcEntry } from "./lib/tauri";
 
-describe("Vaultix desktop prototype", () => {
-  it("renders template-driven details and custom fields", () => {
-    render(<App />);
+vi.mock("./lib/tauri", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./lib/tauri")>();
+  return {
+    ...actual,
+    entriesList: vi.fn(),
+    entryCreate: vi.fn(),
+    entryDelete: vi.fn(),
+    entryUpdate: vi.fn(),
+    pickKdbxFile: vi.fn(),
+    pickKeyfile: vi.fn(),
+    pickSaveLocation: vi.fn(),
+    recentList: vi.fn(),
+    vaultClose: vi.fn(),
+    vaultCreate: vi.fn(),
+    vaultOpen: vi.fn(),
+    wifiConnect: vi.fn(),
+  };
+});
+
+const RECENTS: RecentFileRaw[] = [
+  {
+    path: "/home/hiko/Vaults/personal.kdbx",
+    name: "personal.kdbx",
+    openedAt: "2026-12-22T18:30:00.000Z",
+    sizeBytes: 24576,
+    modifiedAt: "2026-12-22T18:28:00.000Z",
+    exists: true,
+  },
+  {
+    path: "/home/hiko/Documents/personal/share_sync/ksk.kdbx",
+    name: "ksk.kdbx",
+    openedAt: "2026-12-19T10:00:00.000Z",
+    sizeBytes: 12288,
+    modifiedAt: "2026-12-19T09:55:00.000Z",
+    exists: true,
+  },
+];
+
+const GITHUB_RPC: RpcEntry = {
+  id: "entry-github",
+  title: "GitHub",
+  tags: ["trabajo", "dev"],
+  favorite: true,
+  templateId: "login",
+  updatedAt: "2026-12-21T10:12:00.000Z",
+  fields: [
+    { key: "UserName", value: "hiko@example.com", protected: false },
+    { key: "Password", value: "correct-horse-battery-staple", protected: true },
+    { key: "URL", value: "https://github.com/login", protected: false },
+    { key: "TOTP Seed", value: "JBSWY3DPEHPK3PXP", protected: true },
+    { key: "Notes", value: "Cuenta principal. 2FA configurado.", protected: false },
+    { key: "Email de recuperación", value: "hiko+recovery@example.com", protected: false },
+    { key: "Ubicación de códigos", value: "https://github.com/settings/recovery-codes", protected: false },
+  ],
+};
+
+const VISA_RPC: RpcEntry = {
+  id: "entry-visa",
+  title: "Visa Platinum",
+  tags: ["personal", "viajes"],
+  favorite: true,
+  templateId: "credit-card",
+  updatedAt: "2026-12-20T09:45:00.000Z",
+  fields: [
+    { key: "cardholder", value: "HIKO DEMO", protected: false },
+    { key: "cardNumber", value: "4532015112830366", protected: true },
+    { key: "cvv", value: "482", protected: true },
+    { key: "Notes", value: "Tarjeta sin contacto.", protected: false },
+  ],
+};
+
+const NOTE_RPC: RpcEntry = {
+  id: "entry-note",
+  title: "Nota de mudanza",
+  tags: ["personal"],
+  favorite: false,
+  templateId: "secure-note",
+  updatedAt: "2026-12-10T08:00:00.000Z",
+  fields: [{ key: "content", value: "Lista de tareas y contactos para la mudanza.", protected: false }],
+};
+
+const ENTRIES: RpcEntry[] = [GITHUB_RPC, VISA_RPC, NOTE_RPC];
+
+const VAULT_INFO = {
+  name: "Personal",
+  path: "/home/hiko/Vaults/personal.kdbx",
+  entryCount: ENTRIES.length,
+};
+
+const WIFI_RPC: RpcEntry = {
+  id: "entry-wifi",
+  title: "Wi-Fi Oficina",
+  tags: [],
+  favorite: false,
+  templateId: "wifi",
+  updatedAt: "2026-12-25T10:00:00.000Z",
+  fields: [],
+};
+
+async function unlockVault() {
+  render(<App />);
+  await screen.findByText("personal.kdbx");
+  fireEvent.change(screen.getByLabelText("Contraseña maestra"), {
+    target: { value: "maestra123" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Desbloquear" }));
+  await screen.findByRole("heading", { name: "Todos los secretos" });
+}
+
+describe("Vaultix desktop (Tauri real)", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(recentList).mockResolvedValue(RECENTS);
+    vi.mocked(vaultOpen).mockResolvedValue(VAULT_INFO);
+    vi.mocked(vaultCreate).mockResolvedValue(VAULT_INFO);
+    vi.mocked(vaultClose).mockResolvedValue(undefined);
+    vi.mocked(entriesList).mockResolvedValue(ENTRIES);
+    vi.mocked(entryCreate).mockResolvedValue(WIFI_RPC);
+    vi.mocked(entryDelete).mockResolvedValue(undefined);
+    vi.mocked(pickKdbxFile).mockResolvedValue(null);
+    vi.mocked(pickKeyfile).mockResolvedValue(null);
+    vi.mocked(pickSaveLocation).mockResolvedValue("/home/hiko/Vaults/trabajo-2027.kdbx");
+    vi.mocked(wifiConnect).mockResolvedValue({
+      status: "connected",
+      message: "Conectada a Vaultix-Home",
+    });
+    vi.mocked(entryUpdate).mockImplementation(async (id, writes) => ({
+      id,
+      title: writes.title,
+      templateId: writes.templateId,
+      favorite: writes.favorite,
+      tags: writes.tags,
+      updatedAt: "2026-12-25T12:00:00.000Z",
+      fields: writes.fields,
+    }));
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("renders template-driven details and custom fields from the backend", async () => {
+    await unlockVault();
 
     expect(screen.getByRole("heading", { name: "GitHub" })).toBeInTheDocument();
     expect(screen.getByText("Campos personalizados")).toBeInTheDocument();
-    expect(screen.getByText("Email de recuperación")).toBeInTheDocument();
+    expect(screen.getByText("Email De Recuperación")).toBeInTheDocument();
     expect(screen.getByText("hiko+recovery@example.com")).toBeInTheDocument();
-    expect(screen.getByText("Ubicación de códigos")).toBeInTheDocument();
+    expect(screen.getByText("Ubicación De Códigos")).toBeInTheDocument();
     expect(screen.getByText("https://github.com/settings/recovery-codes")).toBeInTheDocument();
     expect(screen.queryByText("correct-horse-battery-staple")).not.toBeInTheDocument();
   });
 
-  it("reveals secret fields and TOTP values on demand", () => {
-    render(<App />);
+  it("reveals secret fields and TOTP values on demand", async () => {
+    await unlockVault();
 
     fireEvent.click(screen.getByRole("button", { name: "Revelar Contraseña" }));
     expect(screen.getByText("correct-horse-battery-staple")).toBeInTheDocument();
@@ -26,65 +181,81 @@ describe("Vaultix desktop prototype", () => {
     expect(screen.getByText(mockTotpCode("JBSWY3DPEHPK3PXP"))).toBeInTheDocument();
   });
 
-  it("adds a custom field from the editor and persists it in detail", () => {
-    render(<App />);
+  it("adds a custom field from the editor and persists it in detail", async () => {
+    await unlockVault();
 
     fireEvent.click(screen.getByRole("button", { name: "Editar" }));
     fireEvent.click(screen.getByRole("button", { name: "Agregar campo" }));
-    fireEvent.change(screen.getByLabelText("Nombre del campo"), { target: { value: "Teléfono de respaldo" } });
+    fireEvent.change(screen.getByLabelText("Nombre del campo"), {
+      target: { value: "Teléfono de respaldo" },
+    });
     fireEvent.change(screen.getByLabelText("Valor"), { target: { value: "555-0100" } });
     fireEvent.click(screen.getByRole("button", { name: "Agregar campo" }));
 
     expect(screen.getByDisplayValue("555-0100")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
-    expect(screen.getByRole("heading", { name: "GitHub" })).toBeInTheDocument();
-    expect(screen.getByText("Teléfono de respaldo")).toBeInTheDocument();
+    expect(await screen.findByText("Telefono-de-respaldo")).toBeInTheDocument();
     expect(screen.getByText("555-0100")).toBeInTheDocument();
+    expect(entryUpdate).toHaveBeenCalledWith(
+      "entry-github",
+      expect.objectContaining({
+        fields: expect.arrayContaining([
+          expect.objectContaining({ key: "telefono-de-respaldo", value: "555-0100" }),
+        ]),
+      }),
+    );
   });
 
-  it("creates a new entry using a selected template", () => {
-    render(<App />);
+  it("creates a new entry using a selected template", async () => {
+    await unlockVault();
 
     fireEvent.click(screen.getByRole("button", { name: "Nueva" }));
     const dialog = screen.getByRole("dialog", { name: "Elegí una plantilla" });
     expect(within(dialog).getByRole("heading", { name: "Elegí una plantilla" })).toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole("button", { name: /Wi-Fi/ }));
-    fireEvent.change(within(dialog).getByLabelText("Título"), { target: { value: "Wi-Fi Oficina" } });
+    fireEvent.change(within(dialog).getByLabelText("Título"), {
+      target: { value: "Wi-Fi Oficina" },
+    });
     fireEvent.click(within(dialog).getByRole("button", { name: "Crear entrada" }));
 
-    expect(screen.getByRole("heading", { name: "Wi-Fi Oficina" })).toBeInTheDocument();
+    expect(entryCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Wi-Fi Oficina", templateId: "wifi" }),
+    );
+    expect(await screen.findByRole("heading", { name: "Wi-Fi Oficina" })).toBeInTheDocument();
     expect(screen.getByText("SSID")).toBeInTheDocument();
     expect(screen.getByText("Red oculta")).toBeInTheDocument();
   });
 
-  it("searches entries and clears the filter", () => {
-    render(<App />);
+  it("searches entries and clears the filter", async () => {
+    await unlockVault();
 
     fireEvent.change(screen.getByLabelText("Buscar en el vault"), { target: { value: "mudanza" } });
     expect(screen.getByRole("heading", { name: "Nota de mudanza" })).toBeInTheDocument();
     expect(screen.queryByText("Visa Platinum")).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Buscar en el vault"), { target: { value: "no-existe-xyz" } });
+    fireEvent.change(screen.getByLabelText("Buscar en el vault"), {
+      target: { value: "no-existe-xyz" },
+    });
     expect(screen.getByText("Sin resultados")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Limpiar búsqueda" }));
     expect(screen.getByText("Visa Platinum")).toBeInTheDocument();
   });
 
-  it("copies a field value and shows feedback", () => {
+  it("copies a field value and shows feedback", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    render(<App />);
+    await unlockVault();
 
     fireEvent.click(screen.getByRole("button", { name: "Copiar Usuario" }));
     expect(writeText).toHaveBeenCalledWith("hiko@example.com");
-    expect(screen.getByRole("status")).toHaveTextContent("Usuario copiado");
+    expect(await screen.findByRole("status")).toHaveTextContent("Usuario copiado");
   });
 
-  it("creates a custom template from the template designer", () => {
-    render(<App />);
+  it("creates a custom template from the template designer", async () => {
+    await unlockVault();
 
     fireEvent.click(screen.getByRole("button", { name: /Plantillas/ }));
     expect(screen.getByRole("heading", { name: "Plantillas" })).toBeInTheDocument();
@@ -100,11 +271,9 @@ describe("Vaultix desktop prototype", () => {
     expect(within(card as HTMLElement).getByText(/1 campos · vista Formulario/)).toBeInTheDocument();
   });
 
-  it("searches and selects database files on the lock screen", () => {
+  it("searches and selects database files on the lock screen", async () => {
     render(<App />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Bloquear" }));
-    expect(screen.getByText("personal.kdbx")).toBeInTheDocument();
+    await screen.findByText("personal.kdbx");
 
     fireEvent.click(screen.getByRole("button", { name: "Buscar archivo" }));
     const dialog = screen.getByRole("dialog", { name: "Bases KDBX" });
@@ -118,55 +287,93 @@ describe("Vaultix desktop prototype", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Base seleccionada: ksk.kdbx");
   });
 
-  it("creates a new KDBX file from the lock screen", () => {
+  it("creates a new KDBX file from the lock screen", async () => {
     render(<App />);
+    await screen.findByText("personal.kdbx");
 
-    fireEvent.click(screen.getByRole("button", { name: "Bloquear" }));
     fireEvent.click(screen.getByRole("button", { name: "Crear archivo" }));
-
     const dialog = screen.getByRole("dialog", { name: "Crear archivo" });
-    fireEvent.change(within(dialog).getByLabelText("Nombre del archivo"), { target: { value: "trabajo-2027" } });
-    fireEvent.change(within(dialog).getByLabelText("Ubicación"), { target: { value: "~/Documentos" } });
-    fireEvent.change(within(dialog).getByLabelText("Contraseña maestra"), { target: { value: "secreto123" } });
-    fireEvent.change(within(dialog).getByLabelText("Confirmar contraseña"), { target: { value: "secreto123" } });
+    expect(within(dialog).queryByLabelText("Ubicación")).not.toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText("Nombre del archivo"), {
+      target: { value: "trabajo-2027" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Contraseña maestra"), {
+      target: { value: "secreto123" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Confirmar contraseña"), {
+      target: { value: "secreto123" },
+    });
     fireEvent.click(within(dialog).getByRole("button", { name: "Crear archivo" }));
 
-    expect(screen.getByText("trabajo-2027.kdbx")).toBeInTheDocument();
-    expect(screen.getByText("~/Documentos/trabajo-2027.kdbx")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Archivo “trabajo-2027.kdbx” creado");
+    expect(await screen.findByRole("heading", { name: "Todos los secretos" })).toBeInTheDocument();
+    expect(pickSaveLocation).toHaveBeenCalledWith("trabajo-2027.kdbx");
+    expect(vaultCreate).toHaveBeenCalledWith(
+      "/home/hiko/Vaults/trabajo-2027.kdbx",
+      "secreto123",
+      undefined,
+      undefined,
+    );
   });
 
-  it("unlocks with a YubiKey challenge-response flow", () => {
+  it("unlocks the vault with the master password", async () => {
+    render(<App />);
+    await screen.findByText("personal.kdbx");
+
+    fireEvent.change(screen.getByLabelText("Contraseña maestra"), {
+      target: { value: "maestra123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Desbloquear" }));
+
+    expect(vaultOpen).toHaveBeenCalledWith(
+      "/home/hiko/Vaults/personal.kdbx",
+      "maestra123",
+      null,
+      "raw",
+    );
+    expect(await screen.findByRole("heading", { name: "Todos los secretos" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "GitHub" })).toBeInTheDocument();
+  });
+
+  it("shows an error when the master password is wrong", async () => {
+    vi.mocked(vaultOpen).mockRejectedValueOnce(new Error("Contraseña incorrecta"));
+    render(<App />);
+    await screen.findByText("personal.kdbx");
+
+    fireEvent.change(screen.getByLabelText("Contraseña maestra"), { target: { value: "mala" } });
+    fireEvent.click(screen.getByRole("button", { name: "Desbloquear" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Contraseña incorrecta");
+    expect(screen.getByRole("heading", { name: "Abrí tu bóveda" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Todos los secretos" })).not.toBeInTheDocument();
+  });
+
+  it("shows hardware unlock methods as planned for a later phase", async () => {
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Bloquear" }));
     fireEvent.click(screen.getByRole("tab", { name: /YubiKey/ }));
     fireEvent.click(screen.getByRole("button", { name: /Desbloquear con YubiKey/ }));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "El desbloqueo con YubiKey se habilita en una fase posterior.",
+    );
+    expect(screen.queryByRole("button", { name: "Simular toque" })).not.toBeInTheDocument();
 
-    expect(screen.getByText("Esperando la YubiKey…")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Simular toque" }));
-    expect(screen.getByRole("heading", { name: "Todos los secretos" })).toBeInTheDocument();
-  });
-
-  it("unlocks with a phone passkey QR flow", () => {
-    render(<App />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Bloquear" }));
     fireEvent.click(screen.getByRole("tab", { name: /Passkey/ }));
     fireEvent.click(screen.getByRole("button", { name: /Usar passkey del teléfono/ }));
-
-    expect(screen.getByRole("img", { name: "QR de passkey de demostración" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Simular aprobación" }));
-    expect(screen.getByRole("heading", { name: "Todos los secretos" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "El desbloqueo con passkey se habilita en una fase posterior.",
+    );
+    expect(screen.queryByRole("img", { name: /QR de passkey/ })).not.toBeInTheDocument();
   });
 
-  it("locks and unlocks the vault", () => {
-    render(<App />);
+  it("locks and unlocks the vault", async () => {
+    await unlockVault();
 
     fireEvent.click(screen.getByRole("button", { name: "Bloquear" }));
-    expect(screen.getByRole("heading", { name: "Bóveda personal" })).toBeInTheDocument();
+    expect(vaultClose).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("personal.kdbx")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Personal" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Desbloquear" }));
-    expect(screen.getByRole("heading", { name: "Todos los secretos" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Todos los secretos" })).toBeInTheDocument();
   });
 });

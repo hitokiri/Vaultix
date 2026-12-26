@@ -63,6 +63,9 @@ export function mapRpcEntry(rpc: RpcEntry): VaultEntry {
       sensitive: field.protected,
       section: "Campos personalizados",
     });
+    if (!(field.key in fields)) {
+      fields[field.key] = field.value;
+    }
   }
 
   const templateId = rpc.templateId && isBuiltinTemplate(rpc.templateId) ? rpc.templateId : inferTemplateId(fields);

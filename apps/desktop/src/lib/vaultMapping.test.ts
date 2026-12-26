@@ -51,7 +51,10 @@ describe("mapRpcEntry", () => {
       }),
     );
 
-    expect(entry.fields).toEqual({});
+    expect(entry.fields).toEqual({
+      "custom.plain": "visible",
+      "custom.secret": "oculto",
+    });
     expect(entry.extraFields).toEqual([
       {
         key: "custom.plain",

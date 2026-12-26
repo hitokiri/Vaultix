@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   Database,
@@ -15,7 +15,7 @@ import {
   Usb,
   Vault,
 } from "lucide-react";
-import { INITIAL_FILES, formatFileSize, type VaultFile } from "../data/files";
+import { type VaultFile } from "../data/files";
 import { pickKdbxFile, pickKeyfile, pickSaveLocation, recentList, recentToFile } from "../lib/tauri";
 import { CreateFileModal } from "./CreateFileModal";
 import { FileLibraryModal } from "./FileLibraryModal";
@@ -31,54 +31,18 @@ interface RealUnlockOptions {
 interface LockScreenProps {
   vaultName: string;
   onUnlock: () => void;
-  realMode?: boolean;
   onRealUnlock?: (options: RealUnlockOptions) => Promise<string | null>;
 }
 
 type UnlockMethod = "password" | "yubikey" | "passkey";
-type PendingMethod = "yubikey" | "passkey";
-
-const QR_CELLS: Array<[number, number]> = (() => {
-  const cells: Array<[number, number]> = [];
-  const finder = (x: number, y: number, ox: number, oy: number): boolean | null => {
-    if (x < ox || x >= ox + 7 || y < oy || y >= oy + 7) return null;
-    const dx = x - ox;
-    const dy = y - oy;
-    const ring = dx === 0 || dx === 6 || dy === 0 || dy === 6;
-    const center = dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4;
-    return ring || center;
-  };
-
-  for (let y = 0; y < 21; y++) {
-    for (let x = 0; x < 21; x++) {
-      const finderCell = finder(x, y, 0, 0) ?? finder(x, y, 14, 0) ?? finder(x, y, 0, 14);
-      if (finderCell === true || (finderCell === null && (x * 3 + y * 5 + x * y) % 7 < 3)) {
-        cells.push([x, y]);
-      }
-    }
-  }
-
-  return cells;
-})();
-
-function PasskeyQr() {
-  return (
-    <svg className="passkey-qr" viewBox="0 0 21 21" role="img" aria-label="QR de passkey de demostración">
-      <rect width="21" height="21" fill="#ffffff" />
-      {QR_CELLS.map(([x, y]) => (
-        <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="#0f172a" />
-      ))}
-    </svg>
-  );
-}
 
 function baseName(path: string): string {
   return path.split("/").pop() ?? path;
 }
 
-export function LockScreen({ vaultName, onUnlock, realMode = false, onRealUnlock }: LockScreenProps) {
-  const [files, setFiles] = useState<VaultFile[]>(realMode ? [] : INITIAL_FILES);
-  const [activeFile, setActiveFile] = useState<VaultFile | null>(realMode ? null : INITIAL_FILES[0]);
+export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProps) {
+  const [files, setFiles] = useState<VaultFile[]>([]);
+  const [activeFile, setActiveFile] = useState<VaultFile | null>(null);
   const [method, setMethod] = useState<UnlockMethod>("password");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -86,11 +50,8 @@ export function LockScreen({ vaultName, onUnlock, realMode = false, onRealUnlock
   const [keyfileFormat, setKeyfileFormat] = useState<"raw" | "hex">("raw");
   const [showFileLibrary, setShowFileLibrary] = useState(false);
   const [showCreateFile, setShowCreateFile] = useState(false);
-  const [pending, setPending] = useState<PendingMethod | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const keyfileInputRef = useRef<HTMLInputElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -98,7 +59,6 @@ export function LockScreen({ vaultName, onUnlock, realMode = false, onRealUnlock
   }, []);
 
   useEffect(() => {
-    if (!realMode) return;
     let cancelled = false;
     recentList()
       .then((recents) => {
@@ -111,104 +71,48 @@ export function LockScreen({ vaultName, onUnlock, realMode = false, onRealUnlock
     return () => {
       cancelled = true;
     };
-  }, [realMode]);
+  }, []);
 
   function selectFile(file: VaultFile) {
     setActiveFile(file);
     setShowFileLibrary(false);
-    setPending(null);
     setStatus(`Base seleccionada: ${file.name}`);
   }
 
   async function handleBrowse() {
-    if (!realMode) {
-      fileInputRef.current?.click();
-      return;
-    }
     const path = await pickKdbxFile();
     if (!path) return;
     selectFile({ id: path, name: baseName(path), path, size: "—", modifiedAt: "Ahora" });
   }
 
   async function handleKeyfilePick() {
-    if (!realMode) {
-      keyfileInputRef.current?.click();
-      return;
-    }
     const path = await pickKeyfile();
     if (!path) return;
     setKeyfile(path);
     setStatus(`Archivo llave cargado: ${baseName(path)}`);
   }
 
-  function handleFileInput(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-
-    const picked: VaultFile = {
-      id: `file-${Date.now()}`,
-      name: file.name,
-      path: file.name,
-      size: formatFileSize(file.size),
-      modifiedAt: "Ahora",
-    };
-    setFiles((current) => [picked, ...current.filter((item) => item.path !== picked.path)]);
-    selectFile(picked);
-  }
-
-  function handleKeyfileInput(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    setKeyfile(file.name);
-    setStatus(`Archivo llave cargado: ${file.name}`);
-  }
-
-  async function handleCreateFile(name: string, location: string, password: string) {
-    if (realMode) {
-      const path = await pickSaveLocation(name);
-      if (!path || !onRealUnlock) return;
-      setBusy(true);
-      setStatus(null);
-      const error = await onRealUnlock({ path, password, create: true });
-      setBusy(false);
-      if (error) {
-        setStatus(error);
-        return;
-      }
-      onUnlock();
+  async function handleCreateFile(name: string, password: string) {
+    const path = await pickSaveLocation(name);
+    if (!path || !onRealUnlock) return;
+    setBusy(true);
+    setStatus(null);
+    const error = await onRealUnlock({ path, password, create: true });
+    setBusy(false);
+    if (error) {
+      setStatus(error);
       return;
     }
-
-    const created: VaultFile = {
-      id: `file-${Date.now()}`,
-      name,
-      path: `${location}/${name}`,
-      size: "4 KB",
-      modifiedAt: "Ahora",
-    };
-    setFiles((current) => [created, ...current.filter((item) => item.path !== created.path)]);
-    setActiveFile(created);
-    setShowCreateFile(false);
-    setShowFileLibrary(false);
-    setPending(null);
-    setMethod("password");
-    setStatus(`Archivo “${name}” creado. Ya podés desbloquearlo.`);
+    onUnlock();
   }
 
   function handleMethodChange(next: UnlockMethod) {
     setMethod(next);
-    setPending(null);
     setStatus(null);
   }
 
   async function handlePasswordSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!realMode) {
-      onUnlock();
-      return;
-    }
     if (!activeFile) {
       setStatus("Elegí una base KDBX primero.");
       return;
@@ -225,32 +129,12 @@ export function LockScreen({ vaultName, onUnlock, realMode = false, onRealUnlock
     onUnlock();
   }
 
-  function handleStartPending(next: PendingMethod) {
-    if (realMode) {
-      setStatus(
-        next === "yubikey"
-          ? "El desbloqueo con YubiKey se habilita en una fase posterior."
-          : "El desbloqueo con passkey se habilita en una fase posterior.",
-      );
-      return;
-    }
-    setPending(next);
+  function handleHardwareHint(next: Exclude<UnlockMethod, "password">) {
     setStatus(
       next === "yubikey"
-        ? "Acercá la YubiKey y tocá el sensor."
-        : "Escaneá el QR con el teléfono.",
+        ? "El desbloqueo con YubiKey se habilita en una fase posterior."
+        : "El desbloqueo con passkey se habilita en una fase posterior.",
     );
-  }
-
-  function handleCancelPending() {
-    setPending(null);
-    setStatus(null);
-  }
-
-  function handleConfirmPending() {
-    setPending(null);
-    setStatus(null);
-    onUnlock();
   }
 
   return (
@@ -269,7 +153,7 @@ export function LockScreen({ vaultName, onUnlock, realMode = false, onRealUnlock
         <form className="lock-card" onSubmit={handlePasswordSubmit}>
           <div className="lock-card-head">
             <span className="eyebrow">Bóveda bloqueada</span>
-            <h1>{vaultName || (realMode ? "Abrí tu bóveda" : "Vaultix")}</h1>
+            <h1>{vaultName || "Abrí tu bóveda"}</h1>
             <p className="lock-copy">Elegí un método para desbloquear el archivo.</p>
           </div>
 
@@ -381,7 +265,7 @@ export function LockScreen({ vaultName, onUnlock, realMode = false, onRealUnlock
                     Quitar
                   </button>
                 ) : null}
-                {keyfile && realMode ? (
+                {keyfile ? (
                   <label className="lock-keyfile-format">
                     <span>Formato</span>
                     <select
@@ -423,86 +307,43 @@ export function LockScreen({ vaultName, onUnlock, realMode = false, onRealUnlock
                 </div>
               </div>
 
-              {pending === "yubikey" ? (
-                <div className="pending-panel">
-                  <Loader2 size={18} className="spin" aria-hidden="true" />
-                  <div>
-                    <strong>Esperando la YubiKey…</strong>
-                    <span>Acercá la llave y tocá el sensor.</span>
-                  </div>
-                </div>
-              ) : (
-                <p className="lock-panel-copy">
-                  Usá la YubiKey configurada para este archivo. El challenge se deriva del seed del KDF.
-                </p>
-              )}
+              <p className="lock-panel-copy">
+                Usá la YubiKey configurada para este archivo. El challenge se deriva del seed del KDF.
+              </p>
 
-              {pending === "yubikey" ? (
-                <div className="lock-inline-actions">
-                  <button type="button" className="ghost-button" onClick={handleCancelPending}>
-                    Cancelar
-                  </button>
-                  <button type="button" className="primary-button lock-submit" onClick={handleConfirmPending}>
-                    Simular toque
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className="primary-button lock-submit"
-                  onClick={() => handleStartPending("yubikey")}
-                >
-                  <Usb size={16} aria-hidden="true" />
-                  Desbloquear con YubiKey
-                </button>
-              )}
+              <button
+                type="button"
+                className="primary-button lock-submit"
+                onClick={() => handleHardwareHint("yubikey")}
+              >
+                <Usb size={16} aria-hidden="true" />
+                Desbloquear con YubiKey
+              </button>
             </div>
           ) : null}
 
           {method === "passkey" ? (
             <div className="lock-panel" role="tabpanel">
-              {pending === "passkey" ? (
-                <div className="passkey-waiting">
-                  <PasskeyQr />
-                  <div className="passkey-waiting-text">
-                    <strong>Escaneá el QR con tu teléfono</strong>
-                    <span>
-                      Abrí la passkey de Vaultix y aprobá el inicio de sesión. El resultado PRF se usa solo en memoria.
-                    </span>
-                    <div className="lock-inline-actions">
-                      <button type="button" className="ghost-button" onClick={handleCancelPending}>
-                        Cancelar
-                      </button>
-                      <button type="button" className="primary-button" onClick={handleConfirmPending}>
-                        Simular aprobación
-                      </button>
-                    </div>
-                  </div>
+              <div className="lock-method-hero">
+                <span className="method-icon">
+                  <Smartphone size={22} aria-hidden="true" />
+                </span>
+                <div>
+                  <strong>Passkey del teléfono</strong>
+                  <span>WebAuthn híbrido · PRF · sin app companion</span>
                 </div>
-              ) : (
-                <>
-                  <div className="lock-method-hero">
-                    <span className="method-icon">
-                      <Smartphone size={22} aria-hidden="true" />
-                    </span>
-                    <div>
-                      <strong>Passkey del teléfono</strong>
-                      <span>WebAuthn híbrido · PRF · sin app companion</span>
-                    </div>
-                  </div>
-                  <p className="lock-panel-copy">
-                    El teléfono firma el challenge y devuelve una salida PRF para desenvolver la credencial del vault. Necesita Bluetooth o internet.
-                  </p>
-                  <button
-                    type="button"
-                    className="primary-button lock-submit"
-                    onClick={() => handleStartPending("passkey")}
-                  >
-                    <QrCode size={16} aria-hidden="true" />
-                    Usar passkey del teléfono
-                  </button>
-                </>
-              )}
+              </div>
+              <p className="lock-panel-copy">
+                El teléfono firma el challenge y devuelve una salida PRF para desenvolver la credencial del vault. Necesita Bluetooth o internet.
+              </p>
+              <button
+                type="button"
+                className="primary-button lock-submit"
+                onClick={() => handleHardwareHint("passkey")}
+              >
+                <QrCode size={16} aria-hidden="true" />
+                Usar passkey del teléfono
+              </button>
             </div>
           ) : null}
 
@@ -513,9 +354,7 @@ export function LockScreen({ vaultName, onUnlock, realMode = false, onRealUnlock
           ) : null}
 
           <p className="lock-hint">
-            {realMode
-              ? "Bóvedas KDBX 4.1 reales cifradas con Argon2id. Los métodos de hardware y passkey llegan en fases posteriores."
-              : "Prototipo Fase 0: los métodos de hardware y passkey están simulados en la UI."}
+            Bóvedas KDBX 4.1 reales cifradas con Argon2id. Los métodos de hardware y passkey llegan en fases posteriores.
           </p>
 
           <div className="lock-badges">
@@ -527,22 +366,6 @@ export function LockScreen({ vaultName, onUnlock, realMode = false, onRealUnlock
             <span className="pill pill-neutral">Argon2id</span>
           </div>
         </form>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".kdbx,application/x-keepass2"
-          className="sr-only"
-          onChange={handleFileInput}
-          aria-label="Elegir archivo KDBX"
-        />
-        <input
-          ref={keyfileInputRef}
-          type="file"
-          className="sr-only"
-          onChange={handleKeyfileInput}
-          aria-label="Elegir archivo llave"
-        />
       </div>
 
       {showFileLibrary ? (
@@ -560,11 +383,7 @@ export function LockScreen({ vaultName, onUnlock, realMode = false, onRealUnlock
       ) : null}
 
       {showCreateFile ? (
-        <CreateFileModal
-          onClose={() => setShowCreateFile(false)}
-          onCreate={handleCreateFile}
-          realMode={realMode}
-        />
+        <CreateFileModal onClose={() => setShowCreateFile(false)} onCreate={handleCreateFile} />
       ) : null}
     </div>
   );

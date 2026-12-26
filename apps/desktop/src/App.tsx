@@ -2,13 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Cloud, Lock, RefreshCw, Search, X } from "lucide-react";
 import type { CategoryId, Template, VaultData, VaultEntry } from "./types";
 import { BUILTIN_TEMPLATES, CATEGORIES, getAllFields, getTemplate } from "./data/templates";
-import { MOCK_VAULT, createEntry } from "./data/mockVault";
+import { createEntry } from "./data/mockVault";
 import {
   entriesList,
   entryCreate,
   entryDelete,
   entryUpdate,
-  isTauri,
   vaultClose,
   vaultCreate,
   vaultOpen,
@@ -37,19 +36,15 @@ interface RealUnlockOptions {
 
 const SECRET_SEARCH_KINDS = new Set(["password", "secret", "cvv", "pin", "privateKey", "totp"]);
 
-const REAL_MODE = isTauri();
-
-const EMPTY_REAL_VAULT: VaultData = { name: "", entries: [], templates: BUILTIN_TEMPLATES };
+const EMPTY_VAULT: VaultData = { name: "", entries: [], templates: BUILTIN_TEMPLATES };
 
 export default function App() {
-  const [vault, setVault] = useState<VaultData>(REAL_MODE ? EMPTY_REAL_VAULT : MOCK_VAULT);
+  const [vault, setVault] = useState<VaultData>(EMPTY_VAULT);
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>("all");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(
-    REAL_MODE ? null : (MOCK_VAULT.entries[0]?.id ?? null),
-  );
-  const [locked, setLocked] = useState(REAL_MODE);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [locked, setLocked] = useState(true);
   const [showNewEntry, setShowNewEntry] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -152,12 +147,10 @@ export default function App() {
   }
 
   async function handleLock() {
-    if (REAL_MODE) {
-      try {
-        await vaultClose();
-      } catch {
-        // cerrar la sesión falló; bloqueamos igual
-      }
+    try {
+      await vaultClose();
+    } catch {
+      // cerrar la sesión falló; bloqueamos igual
     }
     setLocked(true);
   }
@@ -215,30 +208,16 @@ export default function App() {
     if (!target) return;
     const updated: VaultEntry = { ...target, favorite: !target.favorite };
 
-    if (REAL_MODE) {
-      const rpc = await realUpdate(id, updated);
-      if (!rpc) return;
-      replaceEntry(mapRpcEntry(rpc));
-    } else {
-      setVault((current) => ({
-        ...current,
-        entries: current.entries.map((entry) => (entry.id === id ? updated : entry)),
-      }));
-    }
+    const rpc = await realUpdate(id, updated);
+    if (!rpc) return;
+    replaceEntry(mapRpcEntry(rpc));
     showToast(target.favorite ? "Quitado de favoritos" : "Agregado a favoritos");
   }
 
   async function handleSaveEntry(updated: VaultEntry) {
-    if (REAL_MODE) {
-      const rpc = await realUpdate(updated.id, updated);
-      if (!rpc) return;
-      replaceEntry(mapRpcEntry(rpc));
-    } else {
-      setVault((current) => ({
-        ...current,
-        entries: current.entries.map((entry) => (entry.id === updated.id ? updated : entry)),
-      }));
-    }
+    const rpc = await realUpdate(updated.id, updated);
+    if (!rpc) return;
+    replaceEntry(mapRpcEntry(rpc));
     setSelectedId(updated.id);
     showToast("Cambios guardados");
   }
@@ -246,16 +225,13 @@ export default function App() {
   async function handleDeleteEntry(id: string) {
     const target = vault.entries.find((entry) => entry.id === id);
     if (!target) return;
-    const scope = REAL_MODE ? "" : " en el prototipo";
-    if (!window.confirm(`¿Eliminar “${target.title}”? Esta acción no se puede deshacer${scope}.`)) return;
+    if (!window.confirm(`¿Eliminar “${target.title}”? Esta acción no se puede deshacer.`)) return;
 
-    if (REAL_MODE) {
-      try {
-        await entryDelete(id);
-      } catch (error) {
-        showToast(errorMessage(error), "info");
-        return;
-      }
+    try {
+      await entryDelete(id);
+    } catch (error) {
+      showToast(errorMessage(error), "info");
+      return;
     }
     const remaining = vault.entries.filter((entry) => entry.id !== id);
     setVault((current) => ({ ...current, entries: current.entries.filter((entry) => entry.id !== id) }));
@@ -266,32 +242,20 @@ export default function App() {
   }
 
   async function handleCreateEntry(templateId: string, title: string) {
-    if (REAL_MODE) {
-      const draft = createEntry(templateId, title, "");
-      let rpc: RpcEntry;
-      try {
-        rpc = await entryCreate(entryToWrites(draft, getTemplate(vault.templates, templateId)));
-      } catch (error) {
-        showToast(errorMessage(error), "info");
-        return;
-      }
-      const created = mapRpcEntry(rpc);
-      setVault((current) => ({ ...current, entries: [created, ...current.entries] }));
-      setSelectedCategory("all");
-      setSelectedTag(null);
-      setSearch("");
-      setSelectedId(created.id);
-      setShowNewEntry(false);
-      showToast("Entrada creada");
+    const draft = createEntry(templateId, title, "");
+    let rpc: RpcEntry;
+    try {
+      rpc = await entryCreate(entryToWrites(draft, getTemplate(vault.templates, templateId)));
+    } catch (error) {
+      showToast(errorMessage(error), "info");
       return;
     }
-    const id = `entry-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-    const entry = createEntry(templateId, title, id);
-    setVault((current) => ({ ...current, entries: [entry, ...current.entries] }));
+    const created = mapRpcEntry(rpc);
+    setVault((current) => ({ ...current, entries: [created, ...current.entries] }));
     setSelectedCategory("all");
     setSelectedTag(null);
     setSearch("");
-    setSelectedId(id);
+    setSelectedId(created.id);
     setShowNewEntry(false);
     showToast("Entrada creada");
   }
@@ -325,7 +289,6 @@ export default function App() {
       <LockScreen
         vaultName={vault.name}
         onUnlock={() => setLocked(false)}
-        realMode={REAL_MODE}
         onRealUnlock={handleRealUnlock}
       />
     );
@@ -402,7 +365,7 @@ export default function App() {
                 onSave={handleSaveEntry}
                 onDelete={handleDeleteEntry}
                 onToggleFavorite={handleToggleFavorite}
-                onConnectWifi={REAL_MODE ? handleConnectWifi : undefined}
+                onConnectWifi={handleConnectWifi}
               />
             ) : (
               <div className="empty-detail">

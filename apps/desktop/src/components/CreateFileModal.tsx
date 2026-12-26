@@ -4,13 +4,11 @@ import { ensureKdbxExtension } from "../data/files";
 
 interface CreateFileModalProps {
   onClose: () => void;
-  onCreate: (name: string, location: string, password: string) => void | Promise<void>;
-  realMode?: boolean;
+  onCreate: (name: string, password: string) => void | Promise<void>;
 }
 
-export function CreateFileModal({ onClose, onCreate, realMode = false }: CreateFileModalProps) {
+export function CreateFileModal({ onClose, onCreate }: CreateFileModalProps) {
   const [name, setName] = useState("nuevo-vault.kdbx");
-  const [location, setLocation] = useState("~/Vaults");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +39,7 @@ export function CreateFileModal({ onClose, onCreate, realMode = false }: CreateF
     }
     setBusy(true);
     try {
-      await onCreate(ensureKdbxExtension(name), location, password);
+      await onCreate(ensureKdbxExtension(name), password);
     } finally {
       setBusy(false);
     }
@@ -81,23 +79,6 @@ export function CreateFileModal({ onClose, onCreate, realMode = false }: CreateF
               />
             </label>
 
-            {realMode ? null : (
-              <label className="edit-field" htmlFor="create-file-location">
-                <span className="edit-label">Ubicación</span>
-                <select
-                  id="create-file-location"
-                  className="text-input"
-                  value={location}
-                  onChange={(event) => setLocation(event.target.value)}
-                >
-                  <option value="~/Vaults">~/Vaults</option>
-                  <option value="~/Documentos">~/Documentos</option>
-                  <option value="/home/hiko/Documents/personal/share_sync">~/share_sync</option>
-                  <option value="~/Escritorio">~/Escritorio</option>
-                </select>
-              </label>
-            )}
-
             <div className="create-file-grid">
               <label className="edit-field" htmlFor="create-file-password">
                 <span className="edit-label">Contraseña maestra</span>
@@ -126,9 +107,7 @@ export function CreateFileModal({ onClose, onCreate, realMode = false }: CreateF
             {error ? <p className="form-error" role="alert">{error}</p> : null}
 
             <p className="modal-hint">
-              {realMode
-                ? "Se creará un archivo KDBX 4.1 real. La ubicación la elegís en el diálogo del sistema."
-                : "Se creará un archivo KDBX 4.1 en la ubicación elegida. En este prototipo el archivo queda registrado en la biblioteca; la escritura real llega con el core Rust."}
+              Se creará un archivo KDBX 4.1 real. La ubicación la elegís en el diálogo del sistema.
             </p>
           </div>
 
