@@ -473,34 +473,44 @@ mod tests {
 
     #[test]
     fn validate_backup_settings_rechaza_formatos_y_directorios_invalidos() {
-        assert!(validate_backup_settings(&BackupSettings {
-            name_format: "  ".to_string(),
-            ..BackupSettings::default()
-        })
-        .is_err());
+        assert!(
+            validate_backup_settings(&BackupSettings {
+                name_format: "  ".to_string(),
+                ..BackupSettings::default()
+            })
+            .is_err()
+        );
 
-        assert!(validate_backup_settings(&BackupSettings {
-            name_format: "a/b.kdbx".to_string(),
-            ..BackupSettings::default()
-        })
-        .is_err());
+        assert!(
+            validate_backup_settings(&BackupSettings {
+                name_format: "a/b.kdbx".to_string(),
+                ..BackupSettings::default()
+            })
+            .is_err()
+        );
 
-        assert!(validate_backup_settings(&BackupSettings {
-            max_backups: 1001,
-            ..BackupSettings::default()
-        })
-        .is_err());
+        assert!(
+            validate_backup_settings(&BackupSettings {
+                max_backups: 1001,
+                ..BackupSettings::default()
+            })
+            .is_err()
+        );
 
-        assert!(validate_backup_settings(&BackupSettings {
-            directory: "relativo".to_string(),
-            ..BackupSettings::default()
-        })
-        .is_err());
+        assert!(
+            validate_backup_settings(&BackupSettings {
+                directory: "relativo".to_string(),
+                ..BackupSettings::default()
+            })
+            .is_err()
+        );
 
-        assert!(validate_backup_settings(&BackupSettings {
-            directory: "/tmp/backups".to_string(),
-            ..BackupSettings::default()
-        })
-        .is_ok());
+        assert!(
+            validate_backup_settings(&BackupSettings {
+                directory: "/tmp/backups".to_string(),
+                ..BackupSettings::default()
+            })
+            .is_ok()
+        );
     }
 }
