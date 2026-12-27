@@ -439,6 +439,47 @@ a {
   color: #16a34a;
 }
 
+.security-menu {
+  position: relative;
+  display: flex;
+}
+
+.security-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 40;
+  width: 264px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.security-popover strong {
+  font-size: 13px;
+  letter-spacing: -0.01em;
+}
+
+.security-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-soft);
+}
+
+.security-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
 .spin {
   animation: spin 0.9s linear infinite;
 }

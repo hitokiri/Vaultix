@@ -366,6 +366,13 @@ export const EN_STRINGS: Record<string, string> = {
   "Eliminado": "Deleted",
   "Copiado": "Copied",
 
+  // Security settings
+  "Bloqueo por inactividad": "Idle lock",
+  "Desactivado": "Disabled",
+  "{minutes} minutos": "{minutes} minutes",
+  "El vault se bloquea automáticamente tras el tiempo de inactividad elegido.":
+    "The vault locks automatically after the chosen idle time.",
+
   // Field kind labels
   "Texto": "Text",
   "Secreto": "Secret",

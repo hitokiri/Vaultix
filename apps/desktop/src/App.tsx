@@ -20,6 +20,8 @@ import { checkForUpdate, installUpdate, openReleasePage, restartApp } from "./li
 import type { Update, UpdateProgress } from "./lib/updater";
 import { useI18n } from "./lib/i18n";
 import { useTheme } from "./lib/theme";
+import { readIdleLockMinutes, useIdleLock, writeIdleLockMinutes } from "./lib/idleLock";
+import { SecurityMenu } from "./components/SecurityMenu";
 import { Sidebar } from "./components/Sidebar";
 import { EntryList } from "./components/EntryList";
 import { EntryDetail } from "./components/EntryDetail";
@@ -54,6 +56,7 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [locked, setLocked] = useState(true);
+  const [idleLockMinutes, setIdleLockMinutes] = useState(readIdleLockMinutes);
   const [showNewEntry, setShowNewEntry] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -121,6 +124,15 @@ export default function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [locked]);
+
+  useIdleLock(!locked, idleLockMinutes, () => {
+    void handleLock();
+  });
+
+  function handleIdleLockChange(minutes: number) {
+    setIdleLockMinutes(minutes);
+    writeIdleLockMinutes(minutes);
+  }
 
   const filteredEntries = useMemo(() => {
     let result = vault.entries;
@@ -427,6 +439,7 @@ export default function App() {
             >
               {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
             </button>
+            <SecurityMenu minutes={idleLockMinutes} onChange={handleIdleLockChange} />
             <button type="button" className="ghost-button small" onClick={() => void handleLock()}>
               <Lock size={15} aria-hidden="true" />
               {t("Bloquear")}

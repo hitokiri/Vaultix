@@ -142,7 +142,7 @@ Notas de cierre (trabajo de código de M5):
 El panel `Application Settings` de KeePassXC (pestañas General / Security / Integration / Shortcuts / Database / Entry Management / User Interface) no forma parte de la Fase 1. Se propone en tres oleadas, alineadas con las fases ya declaradas en la sección 2:
 
 ### Oleada 1 — Junto a la Fase 2 (seguridad y sesión)
-- [ ] Bloqueo automático por inactividad (timeout configurable) y al bloquear la sesión del sistema.
+- [ ] Bloqueo automático por inactividad (timeout configurable) y al bloquear la sesión del sistema. **Parcial (2026-12-27): el bloqueo por inactividad quedó implementado (hook `useIdleLock` + popover "Seguridad" en la topbar, timeout configurable con default 15 min, persistido en localStorage); falta el bloqueo al bloquear la sesión del sistema (señales D-Bus de logind en Linux / notificaciones de plataforma en macOS y Windows).**
 - [ ] Ver/ajustar parámetros del KDF por bóveda (hoy quedan fijos en el header al crearla; re-cifrar con otros parámetros como acción explícita). **Diferido por decisión del usuario (2026-12-26): se hará cuando se llegue a la parte de Ajustes/seguridad de la app; recordárselo en ese momento.** Contexto medido con `ksk.kdbx` (probe `crates/vaultix-core/tests/real_vault_probe.rs`): header con 116 iteraciones Argon2 (64 MiB, 4 lanes) ⇒ ~940 ms por open y por save en release (~10 s en debug, corregido con `opt-level = 3` por paquete en el perfil dev); el crate `keepass` re-deriva la llave en cada open/save y no expone caché de la llave transformada.
 - [ ] Keychain del sistema para guardar la llave maestra o el recordatorio de la bóveda.
 - [ ] Integración con SSH agent (equivalente a KeeAgent) para exponer claves al ssh-agent del sistema.
