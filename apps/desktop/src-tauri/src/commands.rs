@@ -125,6 +125,7 @@ pub async fn vault_open(
     *session = Some(Session { vault });
 
     record_recent(&app, &path);
+    state.watcher.set_path(Path::new(&path));
     Ok(info)
 }
 
@@ -154,6 +155,7 @@ pub async fn vault_create(
     *session = Some(Session { vault });
 
     record_recent(&app, &path);
+    state.watcher.set_path(Path::new(&path));
     Ok(info)
 }
 
@@ -161,13 +163,16 @@ pub async fn vault_create(
 pub async fn vault_save(state: State<'_, AppState>) -> CommandResult<()> {
     let mut session = lock_session(&state)?;
     let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
-    session.vault.save().map_err(|error| error.to_string())
+    session.vault.save().map_err(|error| error.to_string())?;
+    state.watcher.note_saved();
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn vault_close(state: State<'_, AppState>) -> CommandResult<()> {
     let mut session = lock_session(&state)?;
     *session = None;
+    state.watcher.clear();
     Ok(())
 }
 
@@ -218,6 +223,7 @@ pub async fn entry_create(
     let rpc = entry_to_rpc(&created);
 
     session.vault.save().map_err(|error| error.to_string())?;
+    state.watcher.note_saved();
     Ok(rpc)
 }
 
@@ -240,6 +246,7 @@ pub async fn entry_update(
     let rpc = entry_to_rpc(&target);
 
     session.vault.save().map_err(|error| error.to_string())?;
+    state.watcher.note_saved();
     Ok(rpc)
 }
 
@@ -257,5 +264,6 @@ pub async fn entry_delete(state: State<'_, AppState>, id: String) -> CommandResu
     target.remove();
 
     session.vault.save().map_err(|error| error.to_string())?;
+    state.watcher.note_saved();
     Ok(())
 }

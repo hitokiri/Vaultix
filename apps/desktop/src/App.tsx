@@ -22,6 +22,7 @@ import { useI18n } from "./lib/i18n";
 import { useTheme } from "./lib/theme";
 import { readIdleLockMinutes, useIdleLock, writeIdleLockMinutes } from "./lib/idleLock";
 import { useSystemSessionLock } from "./lib/sessionLock";
+import { useVaultFileChange } from "./lib/vaultFileChange";
 import { SecurityMenu } from "./components/SecurityMenu";
 import { Sidebar } from "./components/Sidebar";
 import { EntryList } from "./components/EntryList";
@@ -132,6 +133,10 @@ export default function App() {
 
   useSystemSessionLock(!locked, () => {
     void handleLock();
+  });
+
+  useVaultFileChange(!locked, () => {
+    showToast(t("El archivo de la bóveda cambió externamente."), "info");
   });
 
   function handleIdleLockChange(minutes: number) {

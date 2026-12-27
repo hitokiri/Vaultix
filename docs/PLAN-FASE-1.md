@@ -148,9 +148,9 @@ El panel `Application Settings` de KeePassXC (pestañas General / Security / Int
 - [ ] Integración con SSH agent (equivalente a KeeAgent) para exponer claves al ssh-agent del sistema.
 
 ### Oleada 2 — Fase 3 (persistencia y base de datos)
-- [ ] Autoguardado configurable: al cada cambio / al bloquear la bóveda / al cerrar.
+- [x] Autoguardado configurable: al cada cambio / al bloquear la bóveda / al cerrar. **Satisfecho por diseño (sin código): `entry_create`, `entry_update`, `entry_delete` y `vault_save` persisten la bóveda de forma atómica en cada operación, así que no quedan cambios pendientes que un autoguardado deba volcar; los borradores del editor se confirman o descartan explícitamente con Guardar/Cancelar.**
 - [ ] Copias de seguridad rotativas de la bóveda con directorio y formato de nombre configurables.
-- [ ] Recarga automática (o aviso) cuando el archivo `.kdbx` cambia externamente.
+- [x] Recarga automática (o aviso) cuando el archivo `.kdbx` cambia externamente. **Implementado como aviso: el monitor `file_watch.rs` sondea el mtime del archivo abierto cada 2 s (los guardados propios se absorben con `note_saved`) y emite el evento Tauri `vault-file-changed`, que la app muestra como toast. La recarga automática quedó diferida: exigiría re-abrir el archivo con la llave derivada y tocar el ciclo de desbloqueo.**
 - [ ] Opción de mover el archivo a la papelera al reubicarlo o eliminarlo.
 
 ### Oleada 3 — Fase 3+ (interfaz y conveniencia)

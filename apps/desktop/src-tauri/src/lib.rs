@@ -1,4 +1,5 @@
 mod commands;
+mod file_watch;
 mod keychain;
 mod mapping;
 mod recent;
@@ -6,8 +7,11 @@ mod session_lock;
 mod state;
 mod wifi;
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
+use tauri::Manager;
+
+use file_watch::FileWatcher;
 use state::AppState;
 
 pub fn run() {
@@ -24,9 +28,12 @@ pub fn run() {
     builder
         .manage(AppState {
             session: Mutex::new(None),
+            watcher: Arc::new(FileWatcher::default()),
         })
         .setup(|app| {
             session_lock::spawn(app.handle().clone());
+            let watcher = app.state::<AppState>().watcher.clone();
+            file_watch::spawn(app.handle().clone(), watcher);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

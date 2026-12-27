@@ -1,6 +1,8 @@
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use vaultix_core::Vault;
+
+use crate::file_watch::FileWatcher;
 
 /// Bóveda abierta con su llave maestra, lista para leer y guardar.
 pub struct Session {
@@ -11,4 +13,5 @@ pub struct Session {
 #[derive(Default)]
 pub struct AppState {
     pub session: Mutex<Option<Session>>,
+    pub watcher: Arc<FileWatcher>,
 }

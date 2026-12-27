@@ -159,6 +159,7 @@ export const EN_STRINGS: Record<string, string> = {
   "Números": "Digits",
   "Símbolos": "Symbols",
   "Evitar caracteres ambiguos": "Avoid ambiguous characters",
+  "El archivo de la bóveda cambió externamente.": "The vault file changed externally.",
   "Subir {label}": "Move {label} up",
   "Bajar {label}": "Move {label} down",
   "Eliminar {label}": "Delete {label}",
