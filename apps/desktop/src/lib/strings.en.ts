@@ -405,8 +405,8 @@ export const EN_STRINGS: Record<string, string> = {
   "Claro": "Light",
   "Oscuro": "Dark",
   "Protección de la bóveda (KDF)": "Vault protection (KDF)",
-  "Parámetros con los que se cifra esta bóveda. Se leen del archivo; cambiarlos requiere re-cifrarla (todavía no disponible).":
-    "The parameters this vault is encrypted with. They are read from the file; changing them requires re-encrypting it (not available yet).",
+  "Parámetros con los que se cifra esta bóveda; se pueden cambiar re-cifrando la bóveda.":
+    "The parameters this vault is encrypted with; they can be changed by re-encrypting the vault.",
   "Desconocido": "Unknown",
   "{n} iteraciones": "{n} iterations",
   "{n} MiB de memoria": "{n} MiB of memory",
@@ -429,4 +429,14 @@ export const EN_STRINGS: Record<string, string> = {
   "Mediana": "Medium",
   "Grande": "Large",
   "No se pudo abrir el enlace.": "Couldn't open the link.",
+  "Re-derivar llave…": "Re-derive key…",
+  "Re-cifrar": "Re-encrypt",
+  "Re-cifrando…": "Re-encrypting…",
+  "Iteraciones": "Iterations",
+  "Memoria (MiB)": "Memory (MiB)",
+  "Paralelismo": "Parallelism",
+  "Ingresá números enteros válidos.": "Enter valid whole numbers.",
+  "Llave re-derivada con los nuevos parámetros.": "Key re-derived with the new parameters.",
+  "Se re-cifra la bóveda con los nuevos parámetros y se guarda una copia de seguridad del archivo antes de escribir. KeePassXC y las apps móviles leen los parámetros del header al abrir, así que siguen siendo compatibles; solo cambia cuánto tardan en desbloquear.":
+    "The vault is re-encrypted with the new parameters and a backup copy of the file is saved before writing. KeePassXC and mobile apps read the parameters from the header when opening, so they stay compatible; only the unlock time changes.",
 };

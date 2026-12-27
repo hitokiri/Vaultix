@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { KeyRound, X } from "lucide-react";
 import { useI18n, type Language } from "../lib/i18n";
 import { useTheme, type Theme } from "../lib/theme";
-import { vaultKdfInfo } from "../lib/tauri";
+import { vaultKdfInfo, vaultTransformKdf } from "../lib/tauri";
 import type { KdfInfo } from "../lib/tauri";
 import { formatShortcut, isMacPlatform } from "../lib/settings";
 import type { DoubleClickAction, FontSize, Settings } from "../lib/settings";
@@ -35,6 +35,13 @@ export function SettingsModal({ settings, onChange, onClose }: SettingsModalProp
   const [kdf, setKdf] = useState<KdfInfo | null>(null);
   const [kdfLoaded, setKdfLoaded] = useState(false);
   const [recording, setRecording] = useState<ShortcutId | null>(null);
+  const [kdfForm, setKdfForm] = useState(false);
+  const [kdfIterations, setKdfIterations] = useState("");
+  const [kdfMemory, setKdfMemory] = useState("");
+  const [kdfParallelism, setKdfParallelism] = useState("");
+  const [kdfBusy, setKdfBusy] = useState(false);
+  const [kdfError, setKdfError] = useState<string | null>(null);
+  const [kdfDone, setKdfDone] = useState(false);
   const isMac = isMacPlatform();
 
   useEffect(() => {
@@ -109,6 +116,45 @@ export function SettingsModal({ settings, onChange, onClose }: SettingsModalProp
         ) : null}
       </>
     );
+  }
+
+  function openKdfForm() {
+    setKdfIterations(kdf && kdf.iterations !== null ? String(kdf.iterations) : "");
+    setKdfMemory(
+      kdf && kdf.memoryBytes !== null ? String(Math.round(kdf.memoryBytes / (1024 * 1024))) : "",
+    );
+    setKdfParallelism(kdf && kdf.parallelism !== null ? String(kdf.parallelism) : "");
+    setKdfError(null);
+    setKdfDone(false);
+    setKdfForm(true);
+  }
+
+  async function submitKdfForm(event: FormEvent) {
+    event.preventDefault();
+    const iterations = Number(kdfIterations);
+    const memoryMib = Number(kdfMemory);
+    const parallelism = Number(kdfParallelism);
+    if (
+      !Number.isInteger(iterations) ||
+      !Number.isInteger(memoryMib) ||
+      !Number.isInteger(parallelism)
+    ) {
+      setKdfError(t("Ingresá números enteros válidos."));
+      return;
+    }
+    setKdfBusy(true);
+    setKdfError(null);
+    try {
+      const info = await vaultTransformKdf(iterations, memoryMib, parallelism);
+      setKdf(info);
+      setKdfLoaded(true);
+      setKdfForm(false);
+      setKdfDone(true);
+    } catch (error) {
+      setKdfError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setKdfBusy(false);
+    }
   }
 
   return (
@@ -193,12 +239,88 @@ export function SettingsModal({ settings, onChange, onClose }: SettingsModalProp
                   <strong>{t("Protección de la bóveda (KDF)")}</strong>
                   <span className="modal-hint">
                     {t(
-                      "Parámetros con los que se cifra esta bóveda. Se leen del archivo; cambiarlos requiere re-cifrarla (todavía no disponible).",
+                      "Parámetros con los que se cifra esta bóveda; se pueden cambiar re-cifrando la bóveda.",
                     )}
                   </span>
                 </div>
                 <div className="kdf-facts">{kdfFacts()}</div>
               </div>
+
+              {kdfDone && !kdfForm ? (
+                <span className="settings-ok">
+                  {t("Llave re-derivada con los nuevos parámetros.")}
+                </span>
+              ) : null}
+
+              {!kdfForm ? (
+                <button type="button" className="ghost-button small kdf-trigger" onClick={openKdfForm}>
+                  <KeyRound size={14} aria-hidden="true" />
+                  {t("Re-derivar llave…")}
+                </button>
+              ) : (
+                <form className="kdf-form" onSubmit={(event) => void submitKdfForm(event)}>
+                  <div className="kdf-form-grid">
+                    <label className="edit-field">
+                      <span className="edit-label">{t("Iteraciones")}</span>
+                      <input
+                        className="text-input"
+                        type="number"
+                        min={1}
+                        max={1000000}
+                        required
+                        value={kdfIterations}
+                        onChange={(event) => setKdfIterations(event.target.value)}
+                      />
+                    </label>
+                    <label className="edit-field">
+                      <span className="edit-label">{t("Memoria (MiB)")}</span>
+                      <input
+                        className="text-input"
+                        type="number"
+                        min={1}
+                        max={4096}
+                        required
+                        value={kdfMemory}
+                        onChange={(event) => setKdfMemory(event.target.value)}
+                      />
+                    </label>
+                    <label className="edit-field">
+                      <span className="edit-label">{t("Paralelismo")}</span>
+                      <input
+                        className="text-input"
+                        type="number"
+                        min={1}
+                        max={64}
+                        required
+                        value={kdfParallelism}
+                        onChange={(event) => setKdfParallelism(event.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <p className="modal-hint">
+                    {t(
+                      "Se re-cifra la bóveda con los nuevos parámetros y se guarda una copia de seguridad del archivo antes de escribir. KeePassXC y las apps móviles leen los parámetros del header al abrir, así que siguen siendo compatibles; solo cambia cuánto tardan en desbloquear.",
+                    )}
+                  </p>
+                  {kdfError ? <span className="settings-error">{kdfError}</span> : null}
+                  <div className="kdf-form-actions">
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      onClick={() => {
+                        setKdfForm(false);
+                        setKdfError(null);
+                      }}
+                      disabled={kdfBusy}
+                    >
+                      {t("Cancelar")}
+                    </button>
+                    <button type="submit" className="primary-button" disabled={kdfBusy}>
+                      {kdfBusy ? t("Re-cifrando…") : t("Re-cifrar")}
+                    </button>
+                  </div>
+                </form>
+              )}
             </>
           ) : null}
 

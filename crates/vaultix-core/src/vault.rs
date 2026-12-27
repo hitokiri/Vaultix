@@ -134,6 +134,21 @@ impl Vault {
         self.save_as(path)
     }
 
+    /// Re-deriva la llave de cifrado con nuevos parámetros KDF y vuelve a
+    /// guardar el archivo con la misma materia prima (contraseña/keyfile).
+    /// Si el guardado falla, se restauran los parámetros originales.
+    pub fn transform_key(&mut self, params: KdfParams) -> Result<(), CoreError> {
+        let previous = self.db.config.kdf_config.clone();
+        self.db.config.kdf_config = params.into_kdf_config();
+        match self.save() {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                self.db.config.kdf_config = previous;
+                Err(error)
+            }
+        }
+    }
+
     pub fn path(&self) -> &Path {
         &self.path
     }

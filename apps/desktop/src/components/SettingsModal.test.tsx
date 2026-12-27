@@ -4,13 +4,14 @@ import { renderWithProviders } from "../test/renderWithProviders";
 import { SettingsModal } from "./SettingsModal";
 import { DEFAULT_SETTINGS, SETTINGS_KEY } from "../lib/settings";
 import type { Settings } from "../lib/settings";
-import { vaultKdfInfo } from "../lib/tauri";
+import { vaultKdfInfo, vaultTransformKdf } from "../lib/tauri";
 
 vi.mock("../lib/tauri", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/tauri")>();
   return {
     ...actual,
     vaultKdfInfo: vi.fn(),
+    vaultTransformKdf: vi.fn(),
   };
 });
 
@@ -30,6 +31,12 @@ beforeEach(() => {
     iterations: 2,
     memoryBytes: 64 * 1024 * 1024,
     parallelism: 4,
+  });
+  vi.mocked(vaultTransformKdf).mockResolvedValue({
+    algorithm: "Argon2id",
+    iterations: 4,
+    memoryBytes: 128 * 1024 * 1024,
+    parallelism: 2,
   });
 });
 
@@ -133,5 +140,40 @@ describe("SettingsModal", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Interfaz" }));
     fireEvent.change(screen.getByLabelText("Tamaño de fuente"), { target: { value: "large" } });
     expect(onChange).toHaveBeenCalledWith({ fontSize: "large" });
+  });
+
+  it("re-deriva la llave con nuevos parámetros de KDF", async () => {
+    renderModal();
+    await screen.findByText("Argon2id");
+
+    fireEvent.click(screen.getByRole("button", { name: "Re-derivar llave…" }));
+    fireEvent.change(screen.getByLabelText("Iteraciones"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Memoria (MiB)"), { target: { value: "128" } });
+    fireEvent.change(screen.getByLabelText("Paralelismo"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Re-cifrar" }));
+
+    expect(vaultTransformKdf).toHaveBeenCalledWith(4, 128, 2);
+    expect(
+      await screen.findByText("Llave re-derivada con los nuevos parámetros."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("4 iteraciones")).toBeInTheDocument();
+    expect(screen.getByText("128 MiB de memoria")).toBeInTheDocument();
+    expect(screen.getByText("paralelismo 2")).toBeInTheDocument();
+  });
+
+  it("muestra el error del backend cuando falla la re-derivación", async () => {
+    vi.mocked(vaultTransformKdf).mockRejectedValueOnce(
+      new Error("la memoria debe estar entre 1 y 4096 MiB"),
+    );
+    renderModal();
+    await screen.findByText("Argon2id");
+
+    fireEvent.click(screen.getByRole("button", { name: "Re-derivar llave…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Re-cifrar" }));
+
+    expect(
+      await screen.findByText("la memoria debe estar entre 1 y 4096 MiB"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Re-cifrar" })).toBeInTheDocument();
   });
 });

@@ -1949,6 +1949,38 @@ a {
   font-weight: 600;
 }
 
+.kdf-trigger {
+  align-self: flex-start;
+}
+
+.kdf-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kdf-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.kdf-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.settings-error {
+  font-size: 11.5px;
+  color: var(--red);
+}
+
+.settings-ok {
+  font-size: 11.5px;
+  color: var(--green);
+}
+
 html[data-font-size="small"] body {
   zoom: 0.9;
 }

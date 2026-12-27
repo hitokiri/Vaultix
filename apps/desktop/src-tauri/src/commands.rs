@@ -232,6 +232,61 @@ pub async fn vault_kdf_info(state: State<'_, AppState>) -> CommandResult<KdfInfo
 }
 
 #[tauri::command]
+pub async fn vault_transform_kdf(
+    state: State<'_, AppState>,
+    iterations: u64,
+    memory_mib: u64,
+    parallelism: u32,
+) -> CommandResult<KdfInfo> {
+    if !(1..=1_000_000).contains(&iterations) {
+        return Err("las iteraciones deben estar entre 1 y 1000000".to_string());
+    }
+    if !(1..=4096).contains(&memory_mib) {
+        return Err("la memoria debe estar entre 1 y 4096 MiB".to_string());
+    }
+    if !(1..=64).contains(&parallelism) {
+        return Err("el paralelismo debe estar entre 1 y 64".to_string());
+    }
+
+    let mut vault = {
+        let mut session = lock_session(&state)?;
+        session.take().ok_or_else(|| NO_SESSION.to_string())?.vault
+    };
+    let path = vault.path().to_path_buf();
+    state.watcher.clear();
+
+    // La copia de seguridad y el re-cifrado re-derivan el KDF: son bloquantos
+    // y van al blocking pool para no starvar los workers del runtime async.
+    let transform_path = path.clone();
+    let (vault, outcome) = tauri::async_runtime::spawn_blocking(move || {
+        let result = (|| -> CommandResult<()> {
+            let stamp = Utc::now().format("%Y%m%d-%H%M%S");
+            let backup = transform_path.with_extension(format!("kdbx.bak-{stamp}"));
+            std::fs::copy(&transform_path, &backup)
+                .map_err(|error| format!("no se pudo crear la copia de seguridad: {error}"))?;
+            let params = KdfParams {
+                iterations,
+                memory_bytes: memory_mib * 1024 * 1024,
+                parallelism,
+            };
+            vault
+                .transform_key(params)
+                .map_err(|error| error.to_string())
+        })();
+        (vault, result)
+    })
+    .await
+    .map_err(|_| STATE_POISONED.to_string())?;
+
+    let mut restored = lock_session(&state)?;
+    *restored = Some(Session { vault });
+    state.watcher.set_path(&path);
+    outcome?;
+    let restored = restored.as_ref().ok_or_else(|| NO_SESSION.to_string())?;
+    Ok(kdf_info(&restored.vault))
+}
+
+#[tauri::command]
 pub async fn entries_list(state: State<'_, AppState>) -> CommandResult<Vec<RpcEntry>> {
     let session = lock_session(&state)?;
     let session = session.as_ref().ok_or_else(|| NO_SESSION.to_string())?;

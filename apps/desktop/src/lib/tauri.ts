@@ -102,6 +102,14 @@ export function vaultKdfInfo(): Promise<KdfInfo> {
   return invoke<KdfInfo>("vault_kdf_info");
 }
 
+export function vaultTransformKdf(
+  iterations: number,
+  memoryMib: number,
+  parallelism: number,
+): Promise<KdfInfo> {
+  return invoke<KdfInfo>("vault_transform_kdf", { iterations, memoryMib, parallelism });
+}
+
 export function entriesList(): Promise<RpcEntry[]> {
   return invoke<RpcEntry[]>("entries_list");
 }
