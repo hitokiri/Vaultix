@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -14,7 +14,14 @@ import {
 import type { FieldDef, FieldKind, Template, VaultEntry } from "../types";
 import { getTemplate, getTemplateFields } from "../data/templates";
 import { fieldKindLabel, maskSecret } from "../lib/format";
-import { generateSecret, slugify, uniqueKey } from "../lib/id";
+import { slugify, uniqueKey } from "../lib/id";
+import {
+  generatePassword,
+  readGeneratorOptions,
+  writeGeneratorOptions,
+  type GeneratorOptions,
+} from "../lib/passwordGenerator";
+import { GeneratorSettings } from "./GeneratorSettings";
 import { useI18n } from "../lib/i18n";
 import { detectTemplateId } from "../lib/vaultMapping";
 
@@ -48,6 +55,8 @@ const CUSTOM_FIELD_KINDS: FieldKind[] = [
 ];
 
 const SECRET_KINDS = new Set<FieldKind>(["password", "secret", "cvv", "pin", "privateKey", "totp"]);
+
+const GENERATABLE_CUSTOM_KINDS = new Set<FieldKind>(["password", "secret"]);
 
 function cloneEntry(entry: VaultEntry): VaultEntry {
   return {
@@ -88,6 +97,7 @@ interface FieldInputProps {
   onToggleReveal: () => void;
   onChange: (value: string) => void;
   onGenerate?: () => void;
+  generatorSettings?: ReactNode;
   custom?: boolean;
   onRemove?: () => void;
   onMoveUp?: () => void;
@@ -103,6 +113,7 @@ function FieldInput({
   onToggleReveal,
   onChange,
   onGenerate,
+  generatorSettings,
   custom,
   onRemove,
   onMoveUp,
@@ -139,15 +150,18 @@ function FieldInput({
         </label>
         <div className="edit-field-tools">
           {onGenerate ? (
-            <button
-              type="button"
-              className="icon-button generate"
-              onClick={onGenerate}
-              aria-label={t("Generar {label}", { label })}
-              title={t("Generar valor")}
-            >
-              <Sparkles size={15} />
-            </button>
+            <>
+              <button
+                type="button"
+                className="icon-button generate"
+                onClick={onGenerate}
+                aria-label={t("Generar {label}", { label })}
+                title={t("Generar valor")}
+              >
+                <Sparkles size={15} />
+              </button>
+              {generatorSettings}
+            </>
           ) : null}
           {secret ? (
             <button
@@ -244,6 +258,7 @@ export function EntryEdit({ entry, templates, onSave, onCancel, onDelete }: Entr
   const [newValue, setNewValue] = useState("");
   const [addError, setAddError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [generatorOptions, setGeneratorOptions] = useState<GeneratorOptions>(readGeneratorOptions);
 
   useEffect(() => {
     setDraft(cloneEntry(entry));
@@ -256,6 +271,14 @@ export function EntryEdit({ entry, templates, onSave, onCancel, onDelete }: Entr
 
   function setValue(key: string, value: string) {
     setDraft((current) => ({ ...current, fields: { ...current.fields, [key]: value } }));
+  }
+
+  function updateGeneratorOptions(patch: Partial<GeneratorOptions>) {
+    setGeneratorOptions((current) => {
+      const next = { ...current, ...patch };
+      writeGeneratorOptions(next);
+      return next;
+    });
   }
 
   function toggleReveal(key: string) {
@@ -401,7 +424,12 @@ export function EntryEdit({ entry, templates, onSave, onCancel, onDelete }: Entr
                   revealed={revealed.has(field.key)}
                   onToggleReveal={() => toggleReveal(field.key)}
                   onChange={(value) => setValue(field.key, value)}
-                  onGenerate={field.generator ? () => setValue(field.key, generateSecret()) : undefined}
+                  onGenerate={field.generator ? () => setValue(field.key, generatePassword(generatorOptions)) : undefined}
+                  generatorSettings={
+                    field.generator ? (
+                      <GeneratorSettings options={generatorOptions} onChange={updateGeneratorOptions} />
+                    ) : undefined
+                  }
                 />
               ))}
             </div>
@@ -427,6 +455,16 @@ export function EntryEdit({ entry, templates, onSave, onCancel, onDelete }: Entr
                   revealed={revealed.has(field.key)}
                   onToggleReveal={() => toggleReveal(field.key)}
                   onChange={(value) => setValue(field.key, value)}
+                  onGenerate={
+                    GENERATABLE_CUSTOM_KINDS.has(field.kind)
+                      ? () => setValue(field.key, generatePassword(generatorOptions))
+                      : undefined
+                  }
+                  generatorSettings={
+                    GENERATABLE_CUSTOM_KINDS.has(field.kind) ? (
+                      <GeneratorSettings options={generatorOptions} onChange={updateGeneratorOptions} />
+                    ) : undefined
+                  }
                   custom
                   onRemove={() => removeCustomField(field.key)}
                   onMoveUp={() => moveCustomField(field.key, -1)}

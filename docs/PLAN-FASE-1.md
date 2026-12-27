@@ -157,7 +157,7 @@ El panel `Application Settings` de KeePassXC (pestañas General / Security / Int
 - [ ] Pantalla de Ajustes con pestañas General / Shortcuts / Entry Management / User Interface.
 - [ ] Auto-Type: asignación global de teclas para autocompletar credenciales en otras apps.
 - [ ] Sugerencias de autocompletado de usuario/atributos y confirmación antes de mover entradas a la basura.
-- [ ] Generador de contraseñas al crear entradas (longitud, símbolos, duplicados configurables).
+- [x] Generador de contraseñas al crear entradas (longitud, símbolos, duplicados configurables). **Implementado: `lib/passwordGenerator.ts` con opciones persistidas en localStorage (longitud 8-64, mayúsculas/minúsculas/números/símbolos, evitar caracteres ambiguos) y aleatoriedad con `crypto.getRandomValues` sin sesgo de módulo; el botón de generar usa las opciones guardadas en los campos password/secret de las plantillas y en los campos personalizados de esos tipos, con popover de ajustes (`GeneratorSettings`) al lado de cada botón.**
 - [ ] Acción de doble clic configurable (copiar URL / abrir en navegador) y minimizar a bandeja al abrir URL.
 - [ ] Tamaño de fuente, estilo de iconos del toolbar, mostrar/ocultar toolbar y menubar.
 - [ ] Atajos personalizables (hoy solo `Ctrl/Cmd+K` para buscar está fijo).

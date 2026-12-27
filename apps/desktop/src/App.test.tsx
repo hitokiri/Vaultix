@@ -485,6 +485,19 @@ describe("Vaultix desktop (Tauri real)", () => {
     expect(await screen.findByLabelText("SSID")).toBeInTheDocument();
   });
 
+  it("genera una contraseña segura desde el editor", async () => {
+    await unlockVault();
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Generar Contraseña" }));
+
+    const input = screen.getByLabelText("Contraseña") as HTMLInputElement;
+    expect(input.value).toHaveLength(24);
+    for (const char of "0O1lI") {
+      expect(input.value).not.toContain(char);
+    }
+  });
+
   it("falls back to the manual download page when the update fails", async () => {
     vi.mocked(checkForUpdate).mockResolvedValue(fakeUpdate() as unknown as Update);
     vi.mocked(installUpdate).mockRejectedValueOnce(new Error("Sin conexión"));

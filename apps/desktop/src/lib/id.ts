@@ -18,9 +18,4 @@ export function uniqueKey(base: string, existing: Set<string>): string {
   return candidate;
 }
 
-export function generateSecret(length = 24): string {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*";
-  const bytes = new Uint8Array(length);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
-}
+
