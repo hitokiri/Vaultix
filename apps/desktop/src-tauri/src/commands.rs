@@ -8,6 +8,7 @@ use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
 use vaultix_core::{KdfParams, MasterKey, Vault};
 
+use crate::backup::{self, BackupSettings};
 use crate::mapping::{EntryWrite, RpcEntry, apply_write, entries_to_rpc, entry_to_rpc};
 use crate::recent::{self, RecentFile};
 use crate::state::{AppState, Session};
@@ -208,9 +209,10 @@ pub async fn vault_create(
 }
 
 #[tauri::command]
-pub async fn vault_save(state: State<'_, AppState>) -> CommandResult<()> {
+pub async fn vault_save(app: AppHandle, state: State<'_, AppState>) -> CommandResult<()> {
     let mut session = lock_session(&state)?;
     let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
+    backup_before_save(&app, &session.vault);
     session.vault.save().map_err(|error| error.to_string())?;
     state.watcher.note_saved();
     Ok(())
@@ -287,6 +289,59 @@ pub async fn vault_transform_kdf(
 }
 
 #[tauri::command]
+pub async fn backup_settings_get(app: AppHandle) -> CommandResult<BackupSettings> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| NO_CONFIG_DIR.to_string())?;
+    Ok(backup::load(&config_dir))
+}
+
+#[tauri::command]
+pub async fn backup_settings_set(
+    app: AppHandle,
+    settings: BackupSettings,
+) -> CommandResult<BackupSettings> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| NO_CONFIG_DIR.to_string())?;
+    validate_backup_settings(&settings)?;
+    backup::save(&config_dir, &settings)?;
+    Ok(settings)
+}
+
+fn validate_backup_settings(settings: &BackupSettings) -> CommandResult<()> {
+    let format = settings.name_format.trim();
+    if format.is_empty() {
+        return Err("el formato del nombre no puede estar vacío".to_string());
+    }
+    if format.contains('/') || format.contains('\\') || format.contains('\0') {
+        return Err(
+            "el formato del nombre no puede contener barras ni caracteres nulos".to_string(),
+        );
+    }
+    if settings.max_backups > 1000 {
+        return Err("la cantidad de copias a conservar debe estar entre 0 y 1000".to_string());
+    }
+    let directory = settings.directory.trim();
+    if !directory.is_empty() && !Path::new(directory).is_absolute() {
+        return Err("el directorio de copias debe ser una ruta absoluta (o vacío para usar el de la bóveda)".to_string());
+    }
+    Ok(())
+}
+
+/// Copia de seguridad best-effort antes de guardar: si la copia falla, el
+/// guardado se ejecuta igual (los backups son red de seguridad, no candado).
+fn backup_before_save(app: &AppHandle, vault: &Vault) {
+    let Ok(config_dir) = app.path().app_config_dir() else {
+        return;
+    };
+    let settings = backup::load(&config_dir);
+    let _ = backup::create_backup(vault.path(), &settings);
+}
+
+#[tauri::command]
 pub async fn entries_list(state: State<'_, AppState>) -> CommandResult<Vec<RpcEntry>> {
     let session = lock_session(&state)?;
     let session = session.as_ref().ok_or_else(|| NO_SESSION.to_string())?;
@@ -320,6 +375,7 @@ fn parse_entry_id(id: &str) -> Result<EntryId, String> {
 /// Crea una entrada en el grupo raíz y guarda la bóveda de forma atómica.
 #[tauri::command]
 pub async fn entry_create(
+    app: AppHandle,
     state: State<'_, AppState>,
     entry: EntryWrite,
 ) -> CommandResult<RpcEntry> {
@@ -332,6 +388,7 @@ pub async fn entry_create(
     apply_write(&mut created, &entry);
     let rpc = entry_to_rpc(&created);
 
+    backup_before_save(&app, &session.vault);
     session.vault.save().map_err(|error| error.to_string())?;
     state.watcher.note_saved();
     Ok(rpc)
@@ -340,6 +397,7 @@ pub async fn entry_create(
 /// Reescribe los campos de una entrada existente y guarda la bóveda.
 #[tauri::command]
 pub async fn entry_update(
+    app: AppHandle,
     state: State<'_, AppState>,
     id: String,
     entry: EntryWrite,
@@ -355,6 +413,7 @@ pub async fn entry_update(
     apply_write(&mut target, &entry);
     let rpc = entry_to_rpc(&target);
 
+    backup_before_save(&app, &session.vault);
     session.vault.save().map_err(|error| error.to_string())?;
     state.watcher.note_saved();
     Ok(rpc)
@@ -362,7 +421,11 @@ pub async fn entry_update(
 
 /// Elimina una entrada de la base y guarda la bóveda.
 #[tauri::command]
-pub async fn entry_delete(state: State<'_, AppState>, id: String) -> CommandResult<()> {
+pub async fn entry_delete(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> CommandResult<()> {
     let entry_id = parse_entry_id(&id)?;
     let mut session = lock_session(&state)?;
     let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
@@ -373,6 +436,7 @@ pub async fn entry_delete(state: State<'_, AppState>, id: String) -> CommandResu
         .ok_or_else(|| ENTRY_NOT_FOUND.to_string())?;
     target.remove();
 
+    backup_before_save(&app, &session.vault);
     session.vault.save().map_err(|error| error.to_string())?;
     state.watcher.note_saved();
     Ok(())
@@ -400,5 +464,43 @@ mod tests {
         assert_eq!(info.iterations, Some(3));
         assert_eq!(info.memory_bytes, Some(1024 * 1024));
         assert_eq!(info.parallelism, Some(2));
+    }
+
+    #[test]
+    fn validate_backup_settings_acepta_los_valores_por_defecto() {
+        assert!(validate_backup_settings(&BackupSettings::default()).is_ok());
+    }
+
+    #[test]
+    fn validate_backup_settings_rechaza_formatos_y_directorios_invalidos() {
+        assert!(validate_backup_settings(&BackupSettings {
+            name_format: "  ".to_string(),
+            ..BackupSettings::default()
+        })
+        .is_err());
+
+        assert!(validate_backup_settings(&BackupSettings {
+            name_format: "a/b.kdbx".to_string(),
+            ..BackupSettings::default()
+        })
+        .is_err());
+
+        assert!(validate_backup_settings(&BackupSettings {
+            max_backups: 1001,
+            ..BackupSettings::default()
+        })
+        .is_err());
+
+        assert!(validate_backup_settings(&BackupSettings {
+            directory: "relativo".to_string(),
+            ..BackupSettings::default()
+        })
+        .is_err());
+
+        assert!(validate_backup_settings(&BackupSettings {
+            directory: "/tmp/backups".to_string(),
+            ..BackupSettings::default()
+        })
+        .is_ok());
     }
 }

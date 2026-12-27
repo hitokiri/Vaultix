@@ -439,4 +439,16 @@ export const EN_STRINGS: Record<string, string> = {
   "Llave re-derivada con los nuevos parámetros.": "Key re-derived with the new parameters.",
   "Se re-cifra la bóveda con los nuevos parámetros y se guarda una copia de seguridad del archivo antes de escribir. KeePassXC y las apps móviles leen los parámetros del header al abrir, así que siguen siendo compatibles; solo cambia cuánto tardan en desbloquear.":
     "The vault is re-encrypted with the new parameters and a backup copy of the file is saved before writing. KeePassXC and mobile apps read the parameters from the header when opening, so they stay compatible; only the unlock time changes.",
+  "Copias de seguridad": "Backups",
+  "Se crea una copia del archivo antes de cada guardado, con rotación de las más viejas.":
+    "A copy of the file is created before each save, with the oldest ones rotated out.",
+  "Antes de guardar": "Before saving",
+  "Directorio": "Directory",
+  "Mismo directorio que la bóveda": "Same directory as the vault",
+  "Elegir directorio…": "Choose directory…",
+  "Conservar": "Keep",
+  "0 conserva todas las copias.": "0 keeps every copy.",
+  "Formato del nombre": "Name format",
+  "Placeholders disponibles: {name}, {date}, {time} y {ext}.":
+    "Available placeholders: {name}, {date}, {time} and {ext}.",
 };

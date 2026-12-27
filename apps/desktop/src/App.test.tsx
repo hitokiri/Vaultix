@@ -4,6 +4,8 @@ import App from "./App";
 import { renderWithProviders } from "./test/renderWithProviders";
 import { mockTotpCode } from "./lib/format";
 import {
+  backupSettingsGet,
+  backupSettingsSet,
   entriesList,
   entryCreate,
   entryDelete,
@@ -27,6 +29,8 @@ vi.mock("./lib/tauri", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/tauri")>();
   return {
     ...actual,
+    backupSettingsGet: vi.fn(),
+    backupSettingsSet: vi.fn(),
     entriesList: vi.fn(),
     entryCreate: vi.fn(),
     entryDelete: vi.fn(),
@@ -176,6 +180,13 @@ describe("Vaultix desktop (Tauri real)", () => {
       memoryBytes: 64 * 1024 * 1024,
       parallelism: 4,
     });
+    vi.mocked(backupSettingsGet).mockResolvedValue({
+      enabled: true,
+      directory: "",
+      maxBackups: 5,
+      nameFormat: "{name}.{date}-{time}.kdbx",
+    });
+    vi.mocked(backupSettingsSet).mockImplementation(async (settings) => settings);
     vi.mocked(entriesList).mockResolvedValue(ENTRIES);
     vi.mocked(entryCreate).mockResolvedValue(WIFI_RPC);
     vi.mocked(entryDelete).mockResolvedValue(undefined);

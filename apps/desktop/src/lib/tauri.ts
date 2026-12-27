@@ -47,6 +47,13 @@ export interface KdfInfo {
   parallelism: number | null;
 }
 
+export interface BackupSettings {
+  enabled: boolean;
+  directory: string;
+  maxBackups: number;
+  nameFormat: string;
+}
+
 /** Payload de escritura para crear o actualizar una entrada. */
 export interface EntryWrites {
   title: string;
@@ -110,6 +117,14 @@ export function vaultTransformKdf(
   return invoke<KdfInfo>("vault_transform_kdf", { iterations, memoryMib, parallelism });
 }
 
+export function backupSettingsGet(): Promise<BackupSettings> {
+  return invoke<BackupSettings>("backup_settings_get");
+}
+
+export function backupSettingsSet(settings: BackupSettings): Promise<BackupSettings> {
+  return invoke<BackupSettings>("backup_settings_set", { settings });
+}
+
 export function entriesList(): Promise<RpcEntry[]> {
   return invoke<RpcEntry[]>("entries_list");
 }
@@ -164,6 +179,15 @@ export async function pickKeyfile(): Promise<string | null> {
     multiple: false,
     directory: false,
     title: "Elegí el archivo llave",
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+export async function pickDirectory(): Promise<string | null> {
+  const selected = await open({
+    multiple: false,
+    directory: true,
+    title: "Elegí el directorio de copias",
   });
   return typeof selected === "string" ? selected : null;
 }

@@ -1,15 +1,17 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../test/renderWithProviders";
 import { SettingsModal } from "./SettingsModal";
 import { DEFAULT_SETTINGS, SETTINGS_KEY } from "../lib/settings";
 import type { Settings } from "../lib/settings";
-import { vaultKdfInfo, vaultTransformKdf } from "../lib/tauri";
+import { backupSettingsGet, backupSettingsSet, vaultKdfInfo, vaultTransformKdf } from "../lib/tauri";
 
 vi.mock("../lib/tauri", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/tauri")>();
   return {
     ...actual,
+    backupSettingsGet: vi.fn(),
+    backupSettingsSet: vi.fn(),
     vaultKdfInfo: vi.fn(),
     vaultTransformKdf: vi.fn(),
   };
@@ -38,6 +40,13 @@ beforeEach(() => {
     memoryBytes: 128 * 1024 * 1024,
     parallelism: 2,
   });
+  vi.mocked(backupSettingsGet).mockResolvedValue({
+    enabled: true,
+    directory: "",
+    maxBackups: 5,
+    nameFormat: "{name}.{date}-{time}.kdbx",
+  });
+  vi.mocked(backupSettingsSet).mockImplementation(async (settings) => settings);
 });
 
 afterEach(() => {
@@ -175,5 +184,43 @@ describe("SettingsModal", () => {
       await screen.findByText("la memoria debe estar entre 1 y 4096 MiB"),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Re-cifrar" })).toBeInTheDocument();
+  });
+
+  it("muestra los ajustes de copias de seguridad y los persiste al cambiarlos", async () => {
+    renderModal();
+    await screen.findByLabelText("Antes de guardar");
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Directorio")).toHaveValue("");
+      expect(screen.getByLabelText("Conservar")).toHaveValue(5);
+      expect(screen.getByLabelText("Formato del nombre")).toHaveValue("{name}.{date}-{time}.kdbx");
+    });
+
+    fireEvent.click(screen.getByLabelText("Antes de guardar"));
+
+    expect(backupSettingsSet).toHaveBeenCalledWith({
+      enabled: false,
+      directory: "",
+      maxBackups: 5,
+      nameFormat: "{name}.{date}-{time}.kdbx",
+    });
+  });
+
+  it("muestra el error del backend al guardar ajustes de copias inválidos", async () => {
+    vi.mocked(backupSettingsSet).mockRejectedValueOnce(
+      new Error(
+        "el directorio de copias debe ser una ruta absoluta (o vacío para usar el de la bóveda)",
+      ),
+    );
+    renderModal();
+    await screen.findByLabelText("Antes de guardar");
+
+    fireEvent.click(screen.getByLabelText("Antes de guardar"));
+
+    expect(
+      await screen.findByText(
+        "el directorio de copias debe ser una ruta absoluta (o vacío para usar el de la bóveda)",
+      ),
+    ).toBeInTheDocument();
   });
 });

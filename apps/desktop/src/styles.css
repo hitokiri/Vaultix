@@ -1981,6 +1981,22 @@ a {
   color: var(--green);
 }
 
+.backup-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.backup-directory {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.backup-directory .text-input {
+  flex: 1;
+}
+
 html[data-font-size="small"] body {
   zoom: 0.9;
 }

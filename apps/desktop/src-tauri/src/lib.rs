@@ -1,3 +1,4 @@
+mod backup;
 mod commands;
 mod file_watch;
 mod keychain;
@@ -43,6 +44,8 @@ pub fn run() {
             commands::vault_close,
             commands::vault_kdf_info,
             commands::vault_transform_kdf,
+            commands::backup_settings_get,
+            commands::backup_settings_set,
             commands::entries_list,
             commands::entry_create,
             commands::entry_update,

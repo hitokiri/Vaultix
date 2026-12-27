@@ -2,8 +2,14 @@ import { useEffect, useState, type FormEvent } from "react";
 import { KeyRound, X } from "lucide-react";
 import { useI18n, type Language } from "../lib/i18n";
 import { useTheme, type Theme } from "../lib/theme";
-import { vaultKdfInfo, vaultTransformKdf } from "../lib/tauri";
-import type { KdfInfo } from "../lib/tauri";
+import {
+  backupSettingsGet,
+  backupSettingsSet,
+  pickDirectory,
+  vaultKdfInfo,
+  vaultTransformKdf,
+} from "../lib/tauri";
+import type { BackupSettings, KdfInfo } from "../lib/tauri";
 import { formatShortcut, isMacPlatform } from "../lib/settings";
 import type { DoubleClickAction, FontSize, Settings } from "../lib/settings";
 
@@ -42,6 +48,11 @@ export function SettingsModal({ settings, onChange, onClose }: SettingsModalProp
   const [kdfBusy, setKdfBusy] = useState(false);
   const [kdfError, setKdfError] = useState<string | null>(null);
   const [kdfDone, setKdfDone] = useState(false);
+  const [backups, setBackups] = useState<BackupSettings | null>(null);
+  const [backupDirectory, setBackupDirectory] = useState("");
+  const [backupLimit, setBackupLimit] = useState("5");
+  const [backupFormat, setBackupFormat] = useState("");
+  const [backupsError, setBackupsError] = useState<string | null>(null);
   const isMac = isMacPlatform();
 
   useEffect(() => {
@@ -63,6 +74,25 @@ export function SettingsModal({ settings, onChange, onClose }: SettingsModalProp
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    backupSettingsGet()
+      .then((settings) => {
+        if (!cancelled) setBackups(settings);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!backups) return;
+    setBackupDirectory(backups.directory);
+    setBackupLimit(String(backups.maxBackups));
+    setBackupFormat(backups.nameFormat);
+  }, [backups]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -154,6 +184,28 @@ export function SettingsModal({ settings, onChange, onClose }: SettingsModalProp
       setKdfError(error instanceof Error ? error.message : String(error));
     } finally {
       setKdfBusy(false);
+    }
+  }
+
+  async function commitBackups(patch: Partial<BackupSettings>) {
+    if (!backups) return;
+    try {
+      const saved = await backupSettingsSet({ ...backups, ...patch });
+      setBackups(saved);
+      setBackupsError(null);
+    } catch (error) {
+      setBackupsError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function chooseBackupDirectory() {
+    try {
+      const selected = await pickDirectory();
+      if (!selected) return;
+      setBackupDirectory(selected);
+      await commitBackups({ directory: selected });
+    } catch {
+      // el diálogo se canceló o no está disponible
     }
   }
 
@@ -321,6 +373,79 @@ export function SettingsModal({ settings, onChange, onClose }: SettingsModalProp
                   </div>
                 </form>
               )}
+
+              {backups ? (
+                <>
+                  <div className="settings-row">
+                    <div className="settings-row-text">
+                      <strong>{t("Copias de seguridad")}</strong>
+                      <span className="modal-hint">
+                        {t(
+                          "Se crea una copia del archivo antes de cada guardado, con rotación de las más viejas.",
+                        )}
+                      </span>
+                    </div>
+                    <label className="checkbox-row">
+                      <input
+                        type="checkbox"
+                        checked={backups.enabled}
+                        onChange={(event) => void commitBackups({ enabled: event.target.checked })}
+                      />
+                      <span>{t("Antes de guardar")}</span>
+                    </label>
+                  </div>
+                  <div className="backup-fields">
+                    <div className="edit-field">
+                      <span className="edit-label">{t("Directorio")}</span>
+                      <span className="backup-directory">
+                        <input
+                          className="text-input"
+                          value={backupDirectory}
+                          placeholder={t("Mismo directorio que la bóveda")}
+                          aria-label={t("Directorio")}
+                          onChange={(event) => setBackupDirectory(event.target.value)}
+                          onBlur={() => void commitBackups({ directory: backupDirectory })}
+                        />
+                        <button
+                          type="button"
+                          className="ghost-button small"
+                          onClick={() => void chooseBackupDirectory()}
+                        >
+                          {t("Elegir directorio…")}
+                        </button>
+                      </span>
+                    </div>
+                    <div className="edit-field">
+                      <span className="edit-label">{t("Conservar")}</span>
+                      <input
+                        className="text-input"
+                        type="number"
+                        min={0}
+                        max={1000}
+                        value={backupLimit}
+                        aria-label={t("Conservar")}
+                        onChange={(event) => setBackupLimit(event.target.value)}
+                        onBlur={() => void commitBackups({ maxBackups: Number(backupLimit) || 0 })}
+                      />
+                      <span className="modal-hint">{t("0 conserva todas las copias.")}</span>
+                    </div>
+                    <div className="edit-field">
+                      <span className="edit-label">{t("Formato del nombre")}</span>
+                      <input
+                        className="text-input"
+                        value={backupFormat}
+                        aria-label={t("Formato del nombre")}
+                        onChange={(event) => setBackupFormat(event.target.value)}
+                        onBlur={() => void commitBackups({ nameFormat: backupFormat })}
+                      />
+                      <span className="modal-hint">
+                        {t("Placeholders disponibles: {name}, {date}, {time} y {ext}.")}
+                      </span>
+                    </div>
+                    {backupsError ? <span className="settings-error">{backupsError}</span> : null}
+                  </div>
+                </>
+              ) : null}
             </>
           ) : null}
 
