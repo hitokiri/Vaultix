@@ -30,6 +30,6 @@ export function buildSuggestions(
     }
   }
   return Object.fromEntries(
-    [...collected].map(([key, values]) => [key, [...values].sort()]),
+    [...collected].map(([key, values]) => [key, [...values].sort((a, b) => a.localeCompare(b))]),
   );
 }
