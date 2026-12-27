@@ -15,7 +15,9 @@ fn probe_real_vault() {
     let key = MasterKey::password(pass);
 
     let t = Instant::now();
-    let bytes_len = std::fs::metadata(Path::new(&path)).map(|m| m.len()).unwrap_or(0);
+    let bytes_len = std::fs::metadata(Path::new(&path))
+        .map(|m| m.len())
+        .unwrap_or(0);
     println!("file: {} bytes ({:.1} ms stat)", bytes_len, ms(t));
 
     let t = Instant::now();

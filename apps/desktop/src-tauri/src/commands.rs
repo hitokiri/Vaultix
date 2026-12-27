@@ -141,8 +141,8 @@ pub async fn vault_create(
     let vault = tauri::async_runtime::spawn_blocking(move || -> CommandResult<Vault> {
         let key = build_master_key(&password, keyfile, keyfile_format)?;
         let target = PathBuf::from(&create_path);
-        let mut vault =
-            Vault::create(&target, &key, KdfParams::default()).map_err(|error| error.to_string())?;
+        let mut vault = Vault::create(&target, &key, KdfParams::default())
+            .map_err(|error| error.to_string())?;
         vault.save().map_err(|error| error.to_string())?;
         Ok(vault)
     })
