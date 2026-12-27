@@ -70,22 +70,21 @@ mod tests {
 
     use super::{MAX_RECENTS, load, record, store_path};
 
-    fn temp_store(tag: &str) -> PathBuf {
-        let mut path = std::env::temp_dir();
-        path.push(format!("vaultix-recent-{tag}-{}.json", std::process::id()));
-        let _ = std::fs::remove_file(&path);
-        path
+    fn temp_store(tag: &str) -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().expect("directorio temporal");
+        let path = dir.path().join(format!("vaultix-recent-{tag}.json"));
+        (dir, path)
     }
 
     #[test]
     fn load_missing_file_is_empty() {
-        let store = temp_store("missing");
+        let (_dir, store) = temp_store("missing");
         assert!(load(&store).is_empty());
     }
 
     #[test]
     fn record_dedupes_moves_newest_first_and_caps() {
-        let store = temp_store("record");
+        let (_dir, store) = temp_store("record");
 
         record(&store, "/vaults/a.kdbx", "2026-12-25T10:00:00+00:00");
         record(&store, "/vaults/b.kdbx", "2026-12-25T10:01:00+00:00");
@@ -109,8 +108,6 @@ mod tests {
         let files = load(&store);
         assert_eq!(files.len(), MAX_RECENTS);
         assert_eq!(files[0].path, format!("/vaults/v{}.kdbx", MAX_RECENTS + 3));
-
-        let _ = std::fs::remove_file(&store);
     }
 
     #[test]

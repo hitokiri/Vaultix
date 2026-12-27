@@ -276,24 +276,14 @@ fn connect_platform(
         });
     }
     let xml = build_windows_profile_xml(ssid, password, security)?;
-    let safe_name: String = ssid
-        .chars()
-        .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '-' || *ch == '_')
-        .collect();
-    let safe_name = if safe_name.is_empty() {
-        "red"
-    } else {
-        &safe_name
-    };
-    let temp = std::env::temp_dir().join(format!("vaultix-{safe_name}.xml"));
-    std::fs::write(&temp, &xml)
+    let temp = tempfile::NamedTempFile::new()
+        .map_err(|error| format!("no se pudo crear el perfil temporal: {error}"))?;
+    std::fs::write(temp.path(), &xml)
         .map_err(|error| format!("no se pudo escribir el perfil temporal: {error}"))?;
-    let path_arg = format!("filename=\"{}\"", temp.display());
+    let path_arg = format!("filename=\"{}\"", temp.path().display());
     let name_arg = format!("name=\"{ssid}\"");
-    let result = run("netsh", &["wlan", "add", "profile", &path_arg, "user=all"])
-        .and_then(|_| run("netsh", &["wlan", "connect", &name_arg]));
-    let _ = std::fs::remove_file(&temp);
-    result?;
+    run("netsh", &["wlan", "add", "profile", &path_arg, "user=all"])
+        .and_then(|_| run("netsh", &["wlan", "connect", &name_arg]))?;
     Ok(WifiConnectResult {
         status: WifiStatus::Connected,
         message: format!("conectado a «{ssid}»"),

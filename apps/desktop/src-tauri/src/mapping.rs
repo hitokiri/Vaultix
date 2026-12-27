@@ -280,7 +280,8 @@ mod tests {
 
     #[test]
     fn las_entradas_sobreviven_a_un_round_trip_en_disco() {
-        let path = std::env::temp_dir().join(format!("vaultix-m4-{}.kdbx", std::process::id()));
+        let dir = tempfile::tempdir().expect("directorio temporal");
+        let path = dir.path().join("vault.kdbx");
         let password = "correct horse battery staple";
         let kdf = KdfParams {
             iterations: 1,
@@ -314,7 +315,5 @@ mod tests {
                 .expect("campo password")
                 .protected
         );
-
-        std::fs::remove_file(&path).ok();
     }
 }
