@@ -460,8 +460,8 @@ describe("Vaultix desktop (Tauri real)", () => {
     await unlockVault();
 
     fireEvent.click(screen.getByRole("button", { name: "Editar" }));
-    fireEvent.change(screen.getByLabelText("Plantilla"), { target: { value: "wifi" } });
-    expect(screen.getByText("SSID")).toBeInTheDocument();
+    fireEvent.change(await screen.findByLabelText("Plantilla"), { target: { value: "wifi" } });
+    expect(await screen.findByText("SSID")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
@@ -477,12 +477,12 @@ describe("Vaultix desktop (Tauri real)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Editar" }));
     fireEvent.click(screen.getByRole("button", { name: "Agregar campo" }));
-    fireEvent.change(screen.getByLabelText("Nombre del campo"), { target: { value: "SSID" } });
+    fireEvent.change(await screen.findByLabelText("Nombre del campo"), { target: { value: "SSID" } });
     const addButtons = screen.getAllByRole("button", { name: "Agregar campo" });
     fireEvent.click(addButtons[addButtons.length - 1]);
 
-    expect(screen.getByLabelText("Plantilla")).toHaveValue("wifi");
-    expect(screen.getByLabelText("SSID")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Plantilla")).toHaveValue("wifi");
+    expect(await screen.findByLabelText("SSID")).toBeInTheDocument();
   });
 
   it("falls back to the manual download page when the update fails", async () => {
