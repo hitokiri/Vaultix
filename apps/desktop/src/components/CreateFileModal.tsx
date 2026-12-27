@@ -4,17 +4,19 @@ import { ensureKdbxExtension } from "../data/files";
 import { useI18n } from "../lib/i18n";
 
 interface CreateFileModalProps {
+  keychainReady: boolean;
   onClose: () => void;
-  onCreate: (name: string, password: string) => void | Promise<void>;
+  onCreate: (name: string, password: string, remember: boolean) => void | Promise<void>;
 }
 
-export function CreateFileModal({ onClose, onCreate }: CreateFileModalProps) {
+export function CreateFileModal({ keychainReady, onClose, onCreate }: CreateFileModalProps) {
   const { t } = useI18n();
   const [name, setName] = useState("nuevo-vault.kdbx");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [remember, setRemember] = useState(false);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -41,7 +43,7 @@ export function CreateFileModal({ onClose, onCreate }: CreateFileModalProps) {
     }
     setBusy(true);
     try {
-      await onCreate(ensureKdbxExtension(name), password);
+      await onCreate(ensureKdbxExtension(name), password, remember);
     } finally {
       setBusy(false);
     }
@@ -105,6 +107,17 @@ export function CreateFileModal({ onClose, onCreate }: CreateFileModalProps) {
                 />
               </label>
             </div>
+
+            {keychainReady ? (
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(event) => setRemember(event.target.checked)}
+                />
+                <span>{t("Recordar contraseña en el keychain del sistema")}</span>
+              </label>
+            ) : null}
 
             {error ? <p className="form-error" role="alert">{error}</p> : null}
 

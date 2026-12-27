@@ -133,7 +133,7 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
     setStatus(t("Archivo llave cargado: {name}", { name: baseName(path) }));
   }
 
-  async function handleCreateFile(name: string, password: string) {
+  async function handleCreateFile(name: string, password: string, remember: boolean) {
     const path = await pickSaveLocation(name);
     if (!path || !onRealUnlock) return;
     setBusy(true);
@@ -143,6 +143,9 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
     if (error) {
       setStatus(error);
       return;
+    }
+    if (remember) {
+      await keychainStore(path, password).catch(() => undefined);
     }
     onUnlock();
   }
@@ -440,7 +443,11 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
       ) : null}
 
       {showCreateFile ? (
-        <CreateFileModal onClose={() => setShowCreateFile(false)} onCreate={handleCreateFile} />
+        <CreateFileModal
+          keychainReady={keychainReady}
+          onClose={() => setShowCreateFile(false)}
+          onCreate={handleCreateFile}
+        />
       ) : null}
     </div>
   );

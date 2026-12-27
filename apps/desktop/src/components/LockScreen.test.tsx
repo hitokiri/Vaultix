@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderWithProviders } from "../test/renderWithProviders";
 import * as tauri from "../lib/tauri";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +13,7 @@ vi.mock("../lib/tauri", async (importOriginal) => {
     keychainStore: vi.fn(),
     keychainDelete: vi.fn(),
     recentList: vi.fn(),
+    pickSaveLocation: vi.fn(),
   };
 });
 
@@ -33,6 +34,7 @@ function mockTauri() {
   vi.mocked(tauri.keychainRead).mockResolvedValue(null);
   vi.mocked(tauri.keychainStore).mockResolvedValue(undefined);
   vi.mocked(tauri.keychainDelete).mockResolvedValue(undefined);
+  vi.mocked(tauri.pickSaveLocation).mockResolvedValue("/home/hiko/nuevo.kdbx");
 }
 
 function passwordInput(): HTMLInputElement {
@@ -98,5 +100,56 @@ describe("LockScreen · keychain del sistema", () => {
     expect(onRealUnlock).toHaveBeenCalledWith(
       expect.objectContaining({ path: "/home/hiko/coins.kdbx", password: "secreto" }),
     );
+  });
+
+  it("guarda la contraseña en el keychain al crear un archivo con el check activo", async () => {
+    mockTauri();
+    const onUnlock = vi.fn();
+    const onRealUnlock = vi.fn().mockResolvedValue(null);
+
+    renderWithProviders(<LockScreen vaultName="" onUnlock={onUnlock} onRealUnlock={onRealUnlock} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Crear archivo" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Contraseña maestra"), {
+      target: { value: "secreto1" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Confirmar contraseña"), {
+      target: { value: "secreto1" },
+    });
+    fireEvent.click(within(dialog).getByRole("checkbox"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Crear archivo" }));
+
+    await waitFor(() =>
+      expect(tauri.keychainStore).toHaveBeenCalledWith("/home/hiko/nuevo.kdbx", "secreto1"),
+    );
+    expect(onRealUnlock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: "/home/hiko/nuevo.kdbx",
+        password: "secreto1",
+        create: true,
+      }),
+    );
+    expect(onUnlock).toHaveBeenCalled();
+  });
+
+  it("no guarda en el keychain al crear un archivo sin el check", async () => {
+    mockTauri();
+    const onRealUnlock = vi.fn().mockResolvedValue(null);
+
+    renderWithProviders(<LockScreen vaultName="" onUnlock={vi.fn()} onRealUnlock={onRealUnlock} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Crear archivo" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Contraseña maestra"), {
+      target: { value: "secreto1" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Confirmar contraseña"), {
+      target: { value: "secreto1" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Crear archivo" }));
+
+    await waitFor(() => expect(onRealUnlock).toHaveBeenCalled());
+    expect(tauri.keychainStore).not.toHaveBeenCalled();
   });
 });
