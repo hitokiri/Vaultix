@@ -50,6 +50,10 @@ vi.mock("./lib/updater", () => ({
 
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: vi.fn() }));
 
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(() => Promise.resolve(() => {})),
+}));
+
 const RECENTS: RecentFileRaw[] = [
   {
     path: "/home/hiko/Vaults/personal.kdbx",

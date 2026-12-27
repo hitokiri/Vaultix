@@ -2,6 +2,7 @@ mod commands;
 mod keychain;
 mod mapping;
 mod recent;
+mod session_lock;
 mod state;
 mod wifi;
 
@@ -23,6 +24,10 @@ pub fn run() {
     builder
         .manage(AppState {
             session: Mutex::new(None),
+        })
+        .setup(|app| {
+            session_lock::spawn(app.handle().clone());
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::vault_open,

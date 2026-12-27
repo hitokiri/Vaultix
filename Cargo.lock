@@ -4527,6 +4527,7 @@ dependencies = [
  "tempfile",
  "uuid",
  "vaultix-core",
+ "zbus",
 ]
 
 [[package]]

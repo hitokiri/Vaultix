@@ -21,6 +21,7 @@ import type { Update, UpdateProgress } from "./lib/updater";
 import { useI18n } from "./lib/i18n";
 import { useTheme } from "./lib/theme";
 import { readIdleLockMinutes, useIdleLock, writeIdleLockMinutes } from "./lib/idleLock";
+import { useSystemSessionLock } from "./lib/sessionLock";
 import { SecurityMenu } from "./components/SecurityMenu";
 import { Sidebar } from "./components/Sidebar";
 import { EntryList } from "./components/EntryList";
@@ -126,6 +127,10 @@ export default function App() {
   }, [locked]);
 
   useIdleLock(!locked, idleLockMinutes, () => {
+    void handleLock();
+  });
+
+  useSystemSessionLock(!locked, () => {
     void handleLock();
   });
 

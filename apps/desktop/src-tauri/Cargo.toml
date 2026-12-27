@@ -25,4 +25,5 @@ uuid = "1"
 keepass = { version = "0.18.9", features = ["save_kdbx4"] }
 keyring = { version = "4", features = ["v1"] }
 tempfile = "3"
+zbus = "5"
 vaultix-core = { path = "../../../crates/vaultix-core" }
