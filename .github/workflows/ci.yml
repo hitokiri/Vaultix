@@ -46,3 +46,13 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npm run build
+
+  security:
+    name: Security (audit + semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Compilar imagen
+        run: docker build -q -f security/Dockerfile -t vaultix-security security
+      - name: Auditorías y semgrep
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/workspace" vaultix-security

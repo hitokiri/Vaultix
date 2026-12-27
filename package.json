@@ -16,7 +16,8 @@
     "tauri": "npm run tauri -w @vaultix/desktop",
     "test": "npm run test -w @vaultix/desktop",
     "test:coverage": "npm run test:coverage -w @vaultix/desktop",
-    "typecheck": "npm run typecheck -w @vaultix/desktop"
+    "typecheck": "npm run typecheck -w @vaultix/desktop",
+    "security": "docker build -q -f security/Dockerfile -t vaultix-security security && docker run --rm -v \"$PWD:/workspace\" vaultix-security"
   },
   "dependencies": {
     "qrcode": "^1.5.4"
