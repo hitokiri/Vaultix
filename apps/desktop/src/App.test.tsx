@@ -265,6 +265,33 @@ describe("Vaultix desktop (Tauri real)", () => {
     );
   });
 
+  it("sugiere usuarios de otras entradas al editar una plantilla de login", async () => {
+    vi.mocked(entriesList).mockResolvedValue([
+      ...ENTRIES,
+      {
+        id: "entry-servidor",
+        title: "Servidor Correo",
+        tags: [],
+        favorite: false,
+        templateId: "login",
+        updatedAt: "2026-12-25T09:00:00.000Z",
+        fields: [
+          { key: "UserName", value: "admin@correo.example", protected: false },
+          { key: "Password", value: "otro-secreto", protected: true },
+        ],
+      },
+    ]);
+    await unlockVault();
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+
+    const datalist = document.getElementById("field-username-suggest");
+    expect(datalist).not.toBeNull();
+    const options = Array.from(datalist?.querySelectorAll("option") ?? [], (option) => option.value);
+    expect(options).toContain("hiko@example.com");
+    expect(options).toContain("admin@correo.example");
+  });
+
   it("creates a new entry using a selected template", async () => {
     await unlockVault();
 

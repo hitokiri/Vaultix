@@ -14,6 +14,7 @@ interface EntryDetailProps {
   entry: VaultEntry;
   template: Template;
   templates: Template[];
+  suggestions?: Record<string, string[]>;
   copiedKey: string | null;
   onCopy: (label: string, value: string) => void;
   onSave: (entry: VaultEntry) => void;
@@ -26,6 +27,7 @@ export function EntryDetail({
   entry,
   template,
   templates,
+  suggestions,
   copiedKey,
   onCopy,
   onSave,
@@ -56,6 +58,7 @@ export function EntryDetail({
       <EntryEdit
         entry={entry}
         templates={templates}
+        suggestions={suggestions}
         onSave={async (updated) => {
           await onSave(updated);
           setEditing(false);

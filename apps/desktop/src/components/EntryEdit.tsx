@@ -28,6 +28,7 @@ import { detectTemplateId } from "../lib/vaultMapping";
 interface EntryEditProps {
   entry: VaultEntry;
   templates: Template[];
+  suggestions?: Record<string, string[]>;
   onSave: (entry: VaultEntry) => void | Promise<void>;
   onCancel: () => void;
   onDelete: () => void;
@@ -93,6 +94,7 @@ function isTextarea(kind: FieldKind): boolean {
 interface FieldInputProps {
   field: FieldDef;
   value: string;
+  suggest?: string[];
   revealed: boolean;
   onToggleReveal: () => void;
   onChange: (value: string) => void;
@@ -109,6 +111,7 @@ interface FieldInputProps {
 function FieldInput({
   field,
   value,
+  suggest,
   revealed,
   onToggleReveal,
   onChange,
@@ -235,19 +238,29 @@ function FieldInput({
           placeholder={masked ? undefined : field.placeholder ? t(field.placeholder) : undefined}
         />
       ) : (
-        <input
-          {...commonProps}
-          type={secret && !revealed ? "password" : inputTypeFor(field.kind)}
-          className="text-input"
-          placeholder={field.placeholder ? t(field.placeholder) : undefined}
-        />
+        <>
+          <input
+            {...commonProps}
+            type={secret && !revealed ? "password" : inputTypeFor(field.kind)}
+            className="text-input"
+            placeholder={field.placeholder ? t(field.placeholder) : undefined}
+            list={suggest?.length ? `${inputId}-suggest` : undefined}
+          />
+          {suggest?.length ? (
+            <datalist id={`${inputId}-suggest`}>
+              {suggest.map((option) => (
+                <option value={option} key={option} />
+              ))}
+            </datalist>
+          ) : null}
+        </>
       )}
       {field.help ? <span className="edit-help">{t(field.help)}</span> : null}
     </div>
   );
 }
 
-export function EntryEdit({ entry, templates, onSave, onCancel, onDelete }: EntryEditProps) {
+export function EntryEdit({ entry, templates, suggestions, onSave, onCancel, onDelete }: EntryEditProps) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<VaultEntry>(() => cloneEntry(entry));
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
@@ -421,6 +434,7 @@ export function EntryEdit({ entry, templates, onSave, onCancel, onDelete }: Entr
                   key={field.key}
                   field={field}
                   value={draft.fields[field.key] ?? ""}
+                  suggest={suggestions?.[field.key]}
                   revealed={revealed.has(field.key)}
                   onToggleReveal={() => toggleReveal(field.key)}
                   onChange={(value) => setValue(field.key, value)}
@@ -452,6 +466,7 @@ export function EntryEdit({ entry, templates, onSave, onCancel, onDelete }: Entr
                   key={field.key}
                   field={field}
                   value={draft.fields[field.key] ?? ""}
+                  suggest={suggestions?.[field.key]}
                   revealed={revealed.has(field.key)}
                   onToggleReveal={() => toggleReveal(field.key)}
                   onChange={(value) => setValue(field.key, value)}

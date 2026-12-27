@@ -31,6 +31,7 @@ import { Sidebar } from "./components/Sidebar";
 import { EntryList } from "./components/EntryList";
 import { EntryDetail } from "./components/EntryDetail";
 import { NewEntryModal } from "./components/NewEntryModal";
+import { buildSuggestions } from "./lib/suggestions";
 import { SettingsModal } from "./components/SettingsModal";
 import { TemplateModal } from "./components/TemplateModal";
 import { LockScreen } from "./components/LockScreen";
@@ -162,6 +163,11 @@ export default function App() {
     setIdleLockMinutes(minutes);
     writeIdleLockMinutes(minutes);
   }
+
+  const fieldSuggestions = useMemo(
+    () => buildSuggestions(vault.entries, vault.templates),
+    [vault.entries, vault.templates],
+  );
 
   const filteredEntries = useMemo(() => {
     let result = vault.entries;
@@ -550,6 +556,7 @@ export default function App() {
                 entry={selectedEntry}
                 template={selectedTemplate}
                 templates={vault.templates}
+                suggestions={fieldSuggestions}
                 copiedKey={copiedKey}
                 onCopy={handleCopy}
                 onSave={handleSaveEntry}
