@@ -51,3 +51,31 @@ pub async fn keychain_delete(path: String) -> CommandResult<()> {
     .map_err(|_| KEYCHAIN_TASK_FAILED.to_string())??;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEST_PATH: &str = "/tmp/vaultix-keychain-integration-test.kdbx";
+
+    #[test]
+    fn round_trip_completo_contra_el_keychain_del_sistema() {
+        if !tauri::async_runtime::block_on(keychain_available()) {
+            eprintln!("skip: el keychain del sistema no está disponible en este entorno");
+            return;
+        }
+        let _ = tauri::async_runtime::block_on(keychain_delete(TEST_PATH.to_string()));
+        let secret = "contraseña-integración-vaultix";
+        tauri::async_runtime::block_on(keychain_store(TEST_PATH.to_string(), secret.to_string()))
+            .expect("el store debería funcionar contra el keychain del sistema");
+        let read = tauri::async_runtime::block_on(keychain_read(TEST_PATH.to_string()))
+            .expect("el read debería funcionar contra el keychain del sistema");
+        assert_eq!(read.as_deref(), Some(secret));
+        tauri::async_runtime::block_on(keychain_delete(TEST_PATH.to_string()))
+            .expect("el delete debería funcionar contra el keychain del sistema");
+        assert!(
+            tauri::async_runtime::block_on(keychain_read(TEST_PATH.to_string())).is_err(),
+            "la contraseña borrada no debería volver a leerse"
+        );
+    }
+}
