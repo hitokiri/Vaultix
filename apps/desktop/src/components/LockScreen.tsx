@@ -16,7 +16,17 @@ import {
   Vault,
 } from "lucide-react";
 import { type VaultFile } from "../data/files";
-import { pickKdbxFile, pickKeyfile, pickSaveLocation, recentList, recentToFile } from "../lib/tauri";
+import {
+  keychainAvailable,
+  keychainDelete,
+  keychainRead,
+  keychainStore,
+  pickKdbxFile,
+  pickKeyfile,
+  pickSaveLocation,
+  recentList,
+  recentToFile,
+} from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
 import { CreateFileModal } from "./CreateFileModal";
 import { FileLibraryModal } from "./FileLibraryModal";
@@ -54,6 +64,8 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
   const [showCreateFile, setShowCreateFile] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [keychainReady, setKeychainReady] = useState(false);
+  const [rememberPassword, setRememberPassword] = useState(false);
   const passwordInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -74,6 +86,33 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    keychainAvailable()
+      .then((available) => {
+        if (!cancelled) setKeychainReady(available);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!activeFile || !keychainReady) return;
+    let cancelled = false;
+    keychainRead(activeFile.path)
+      .then((saved) => {
+        if (cancelled) return;
+        setRememberPassword(saved !== null);
+        if (saved !== null) setPassword(saved);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeFile, keychainReady]);
 
   function selectFile(file: VaultFile) {
     setActiveFile(file);
@@ -127,6 +166,11 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
     if (error) {
       setStatus(error);
       return;
+    }
+    if (rememberPassword) {
+      await keychainStore(activeFile.path, password).catch(() => undefined);
+    } else if (keychainReady) {
+      await keychainDelete(activeFile.path).catch(() => undefined);
     }
     onUnlock();
   }
@@ -280,6 +324,17 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
                   </label>
                 ) : null}
               </div>
+
+              {keychainReady ? (
+                <label className="checkbox-row lock-remember">
+                  <input
+                    type="checkbox"
+                    checked={rememberPassword}
+                    onChange={(event) => setRememberPassword(event.target.checked)}
+                  />
+                  <span>{t("Recordar contraseña en el keychain del sistema")}</span>
+                </label>
+              ) : null}
 
               <button type="submit" className="primary-button lock-submit" disabled={busy}>
                 {busy ? (

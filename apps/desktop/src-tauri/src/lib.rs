@@ -1,4 +1,5 @@
 mod commands;
+mod keychain;
 mod mapping;
 mod recent;
 mod state;
@@ -33,7 +34,11 @@ pub fn run() {
             commands::entry_update,
             commands::entry_delete,
             commands::recent_list,
-            commands::wifi_connect
+            commands::wifi_connect,
+            keychain::keychain_available,
+            keychain::keychain_store,
+            keychain::keychain_read,
+            keychain::keychain_delete
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Vaultix");

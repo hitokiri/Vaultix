@@ -369,6 +369,7 @@ export const EN_STRINGS: Record<string, string> = {
   // Security settings
   "Bloqueo por inactividad": "Idle lock",
   "Desactivado": "Disabled",
+  "Recordar contraseña en el keychain del sistema": "Remember password in the system keychain",
   "{minutes} minutos": "{minutes} minutes",
   "El vault se bloquea automáticamente tras el tiempo de inactividad elegido.":
     "The vault locks automatically after the chosen idle time.",

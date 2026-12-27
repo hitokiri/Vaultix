@@ -2236,6 +2236,10 @@ a {
   font-size: 12px;
 }
 
+.lock-remember {
+  color: #cbd5e1;
+}
+
 .lock-link {
   display: inline-flex;
   align-items: center;

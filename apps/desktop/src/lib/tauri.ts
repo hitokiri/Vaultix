@@ -114,6 +114,22 @@ export function wifiConnect(ssid: string, password: string, security: string): P
   return invoke<WifiConnectResult>("wifi_connect", { ssid, password, security });
 }
 
+export function keychainAvailable(): Promise<boolean> {
+  return invoke<boolean>("keychain_available");
+}
+
+export function keychainStore(path: string, password: string): Promise<void> {
+  return invoke<void>("keychain_store", { path, password });
+}
+
+export function keychainRead(path: string): Promise<string | null> {
+  return invoke<string | null>("keychain_read", { path });
+}
+
+export function keychainDelete(path: string): Promise<void> {
+  return invoke<void>("keychain_delete", { path });
+}
+
 export async function pickKdbxFile(): Promise<string | null> {
   const selected = await open({
     multiple: false,
