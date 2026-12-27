@@ -14,6 +14,7 @@ import {
   recentList,
   vaultClose,
   vaultCreate,
+  vaultKdfInfo,
   vaultOpen,
   wifiConnect,
 } from "./lib/tauri";
@@ -36,6 +37,7 @@ vi.mock("./lib/tauri", async (importOriginal) => {
     recentList: vi.fn(),
     vaultClose: vi.fn(),
     vaultCreate: vi.fn(),
+    vaultKdfInfo: vi.fn(),
     vaultOpen: vi.fn(),
     wifiConnect: vi.fn(),
   };
@@ -156,13 +158,24 @@ describe("Vaultix desktop (Tauri real)", () => {
   beforeEach(() => {
     window.localStorage.setItem("vaultix.lang", "es");
     window.localStorage.removeItem("vaultix.theme");
+    window.localStorage.removeItem("vaultix.settings");
     document.documentElement.removeAttribute("data-theme");
     document.documentElement.removeAttribute("lang");
     vi.resetAllMocks();
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
     vi.mocked(recentList).mockResolvedValue(RECENTS);
     vi.mocked(vaultOpen).mockResolvedValue(VAULT_INFO);
     vi.mocked(vaultCreate).mockResolvedValue(VAULT_INFO);
     vi.mocked(vaultClose).mockResolvedValue(undefined);
+    vi.mocked(vaultKdfInfo).mockResolvedValue({
+      algorithm: "Argon2id",
+      iterations: 2,
+      memoryBytes: 64 * 1024 * 1024,
+      parallelism: 4,
+    });
     vi.mocked(entriesList).mockResolvedValue(ENTRIES);
     vi.mocked(entryCreate).mockResolvedValue(WIFI_RPC);
     vi.mocked(entryDelete).mockResolvedValue(undefined);
@@ -528,5 +541,33 @@ describe("Vaultix desktop (Tauri real)", () => {
     expect(document.documentElement.lang).toBe("en");
     expect(await screen.findByRole("heading", { name: "All secrets" })).toBeInTheDocument();
     expect(window.localStorage.getItem("vaultix.lang")).toBe("en");
+  });
+
+  it("abre la pantalla de ajustes desde la barra superior", async () => {
+    await unlockVault();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ajustes" }));
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "General" })).toBeInTheDocument();
+    expect(await screen.findByText("Argon2id")).toBeInTheDocument();
+  });
+
+  it("copia la URL al hacer doble clic en una entrada cuando está configurado", async () => {
+    window.localStorage.setItem(
+      "vaultix.settings",
+      JSON.stringify({
+        fontSize: "medium",
+        confirmDelete: true,
+        doubleClickAction: "copyUrl",
+        shortcuts: { focusSearch: "mod+k", lockVault: "mod+shift+l" },
+      }),
+    );
+    await unlockVault();
+
+    const [githubEntry] = screen.getAllByText("GitHub");
+    fireEvent.doubleClick(githubEntry);
+
+    expect(await screen.findByText(/copiado/)).toBeInTheDocument();
   });
 });

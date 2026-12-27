@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
-import { Cloud, Languages, Lock, Moon, RefreshCw, Search, Sun, X } from "lucide-react";
+import { Cloud, Languages, Lock, Moon, RefreshCw, Search, Settings as SettingsIcon, Sun, X } from "lucide-react";
 import type { CategoryId, Template, VaultData, VaultEntry } from "./types";
 import { BUILTIN_TEMPLATES, CATEGORIES, getAllFields, getTemplate } from "./data/templates";
 import { createEntry } from "./data/mockVault";
@@ -9,6 +9,7 @@ import {
   entryCreate,
   entryDelete,
   entryUpdate,
+  openExternalUrl,
   vaultClose,
   vaultCreate,
   vaultOpen,
@@ -23,11 +24,14 @@ import { useTheme } from "./lib/theme";
 import { readIdleLockMinutes, useIdleLock, writeIdleLockMinutes } from "./lib/idleLock";
 import { useSystemSessionLock } from "./lib/sessionLock";
 import { useVaultFileChange } from "./lib/vaultFileChange";
+import { formatShortcut, isMacPlatform, readSettings, shortcutMatches, writeSettings } from "./lib/settings";
+import type { Settings } from "./lib/settings";
 import { SecurityMenu } from "./components/SecurityMenu";
 import { Sidebar } from "./components/Sidebar";
 import { EntryList } from "./components/EntryList";
 import { EntryDetail } from "./components/EntryDetail";
 import { NewEntryModal } from "./components/NewEntryModal";
+import { SettingsModal } from "./components/SettingsModal";
 import { TemplateModal } from "./components/TemplateModal";
 import { LockScreen } from "./components/LockScreen";
 import { Toast } from "./components/Toast";
@@ -71,6 +75,8 @@ export default function App() {
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
   const [appVersion, setAppVersion] = useState("");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [settings, setSettings] = useState<Settings>(readSettings);
+  const [showSettings, setShowSettings] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -114,10 +120,19 @@ export default function App() {
 
   useEffect(() => {
     if (locked) return;
+    const isMac = isMacPlatform();
+    const focusCombo = settings.shortcuts.focusSearch;
+    const lockCombo = settings.shortcuts.lockVault;
     function onKeyDown(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      if (shortcutMatches(event, focusCombo, isMac)) {
         event.preventDefault();
         searchRef.current?.focus();
+        return;
+      }
+      if (shortcutMatches(event, lockCombo, isMac)) {
+        event.preventDefault();
+        void handleLock();
+        return;
       }
       if (event.key === "Escape" && document.activeElement === searchRef.current) {
         setSearch("");
@@ -125,7 +140,11 @@ export default function App() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [locked]);
+  }, [locked, settings.shortcuts.focusSearch, settings.shortcuts.lockVault]);
+
+  useEffect(() => {
+    document.documentElement.dataset.fontSize = settings.fontSize;
+  }, [settings.fontSize]);
 
   useIdleLock(!locked, idleLockMinutes, () => {
     void handleLock();
@@ -180,6 +199,8 @@ export default function App() {
 
   const selectedEntry = filteredEntries.find((entry) => entry.id === selectedId) ?? filteredEntries[0] ?? null;
   const selectedTemplate = selectedEntry ? getTemplate(vault.templates, selectedEntry.templateId) : null;
+
+  const searchShortcutLabel = formatShortcut(settings.shortcuts.focusSearch, isMacPlatform());
 
   const heading = selectedTag
     ? `#${selectedTag}`
@@ -289,7 +310,10 @@ export default function App() {
   async function handleDeleteEntry(id: string) {
     const target = vault.entries.find((entry) => entry.id === id);
     if (!target) return;
-    if (!window.confirm(t("¿Eliminar “{title}”? Esta acción no se puede deshacer.", { title: target.title }))) return;
+    const shouldConfirm =
+      settings.confirmDelete &&
+      !window.confirm(t("¿Eliminar “{title}”? Esta acción no se puede deshacer.", { title: target.title }));
+    if (shouldConfirm) return;
 
     try {
       await entryDelete(id);
@@ -335,6 +359,31 @@ export default function App() {
     }
     setCopiedKey(label);
     showToast(t("{label} copiado", { label: t(label) }));
+  }
+
+  function handleSettingsChange(patch: Partial<Settings>) {
+    setSettings((current) => {
+      const next: Settings = {
+        ...current,
+        ...patch,
+        shortcuts: { ...current.shortcuts, ...patch.shortcuts },
+      };
+      writeSettings(next);
+      return next;
+    });
+  }
+
+  function handleEntryDoubleClick(entry: VaultEntry) {
+    if (settings.doubleClickAction === "none") return;
+    const template = getTemplate(vault.templates, entry.templateId);
+    const urlField = getAllFields(entry, template).find((field) => field.kind === "url");
+    const url = urlField ? entry.fields[urlField.key] ?? "" : "";
+    if (!url) return;
+    if (settings.doubleClickAction === "copyUrl") {
+      handleCopy(urlField?.label ?? "URL", url);
+      return;
+    }
+    openExternalUrl(url).catch(() => showToast(t("No se pudo abrir el enlace."), "info"));
   }
 
   function handleSync() {
@@ -417,9 +466,9 @@ export default function App() {
               <button type="button" className="search-clear" onClick={() => setSearch("")} aria-label={t("Limpiar búsqueda")}>
                 <X size={15} />
               </button>
-            ) : (
-              <kbd className="search-kbd">⌘K</kbd>
-            )}
+            ) : searchShortcutLabel ? (
+              <kbd className="search-kbd">{searchShortcutLabel}</kbd>
+            ) : null}
           </div>
 
           <div className="topbar-actions">
@@ -448,6 +497,15 @@ export default function App() {
               title={theme === "dark" ? t("Cambiar a tema claro") : t("Cambiar a tema oscuro")}
             >
               {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => setShowSettings(true)}
+              aria-label={t("Ajustes")}
+              title={t("Ajustes")}
+            >
+              <SettingsIcon size={16} aria-hidden="true" />
             </button>
             <SecurityMenu minutes={idleLockMinutes} onChange={handleIdleLockChange} />
             <button type="button" className="ghost-button small" onClick={() => void handleLock()}>
@@ -483,6 +541,7 @@ export default function App() {
             onSelect={setSelectedId}
             onToggleFavorite={handleToggleFavorite}
             onNewEntry={() => setShowNewEntry(true)}
+            onEntryDoubleClick={handleEntryDoubleClick}
           />
 
           <main className="detail-panel">
@@ -528,6 +587,14 @@ export default function App() {
           categories={CATEGORIES}
           onClose={() => setShowTemplates(false)}
           onCreate={handleCreateTemplate}
+        />
+      ) : null}
+
+      {showSettings ? (
+        <SettingsModal
+          settings={settings}
+          onChange={handleSettingsChange}
+          onClose={() => setShowSettings(false)}
         />
       ) : null}
 

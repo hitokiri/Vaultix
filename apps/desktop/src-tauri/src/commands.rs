@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 
 use chrono::{DateTime, Utc};
-use keepass::db::EntryId;
+use keepass::{config::KdfConfig, db::EntryId};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
@@ -38,6 +38,15 @@ pub struct RecentFileView {
     pub size_bytes: Option<u64>,
     pub modified_at: Option<String>,
     pub exists: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KdfInfo {
+    pub algorithm: String,
+    pub iterations: Option<u64>,
+    pub memory_bytes: Option<u64>,
+    pub parallelism: Option<u32>,
 }
 
 fn now_rfc3339() -> String {
@@ -84,6 +93,45 @@ fn vault_info(vault: &Vault) -> VaultInfo {
 
 fn lock_session(state: &AppState) -> Result<MutexGuard<'_, Option<Session>>, String> {
     state.session.lock().map_err(|_| STATE_POISONED.to_string())
+}
+
+fn kdf_info(vault: &Vault) -> KdfInfo {
+    match &vault.database().config.kdf_config {
+        KdfConfig::Aes { rounds } => KdfInfo {
+            algorithm: "AES-KDF".to_string(),
+            iterations: Some(*rounds),
+            memory_bytes: None,
+            parallelism: None,
+        },
+        KdfConfig::Argon2 {
+            iterations,
+            memory,
+            parallelism,
+            ..
+        } => KdfInfo {
+            algorithm: "Argon2".to_string(),
+            iterations: Some(*iterations),
+            memory_bytes: Some(*memory),
+            parallelism: Some(*parallelism),
+        },
+        KdfConfig::Argon2id {
+            iterations,
+            memory,
+            parallelism,
+            ..
+        } => KdfInfo {
+            algorithm: "Argon2id".to_string(),
+            iterations: Some(*iterations),
+            memory_bytes: Some(*memory),
+            parallelism: Some(*parallelism),
+        },
+        _ => KdfInfo {
+            algorithm: "Otro".to_string(),
+            iterations: None,
+            memory_bytes: None,
+            parallelism: None,
+        },
+    }
 }
 
 fn recent_file_view(file: RecentFile) -> RecentFileView {
@@ -177,6 +225,13 @@ pub async fn vault_close(state: State<'_, AppState>) -> CommandResult<()> {
 }
 
 #[tauri::command]
+pub async fn vault_kdf_info(state: State<'_, AppState>) -> CommandResult<KdfInfo> {
+    let session = lock_session(&state)?;
+    let session = session.as_ref().ok_or_else(|| NO_SESSION.to_string())?;
+    Ok(kdf_info(&session.vault))
+}
+
+#[tauri::command]
 pub async fn entries_list(state: State<'_, AppState>) -> CommandResult<Vec<RpcEntry>> {
     let session = lock_session(&state)?;
     let session = session.as_ref().ok_or_else(|| NO_SESSION.to_string())?;
@@ -266,4 +321,29 @@ pub async fn entry_delete(state: State<'_, AppState>, id: String) -> CommandResu
     session.vault.save().map_err(|error| error.to_string())?;
     state.watcher.note_saved();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kdf_info_refleja_los_parametros_con_los_que_se_crea_la_boveda() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("kdf.kdbx");
+        let key = MasterKey::from_files(Some("maestra123"), None).expect("master key");
+        let params = KdfParams {
+            iterations: 3,
+            memory_bytes: 1024 * 1024,
+            parallelism: 2,
+        };
+        let mut vault = Vault::create(&path, &key, params).expect("vault");
+        vault.save().expect("save");
+
+        let info = kdf_info(&vault);
+        assert_eq!(info.algorithm, "Argon2id");
+        assert_eq!(info.iterations, Some(3));
+        assert_eq!(info.memory_bytes, Some(1024 * 1024));
+        assert_eq!(info.parallelism, Some(2));
+    }
 }

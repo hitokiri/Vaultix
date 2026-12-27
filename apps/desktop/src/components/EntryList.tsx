@@ -18,6 +18,7 @@ interface EntryListProps {
   onSelect: (id: string) => void;
   onToggleFavorite: (id: string) => void;
   onNewEntry: () => void;
+  onEntryDoubleClick?: (entry: VaultEntry) => void;
 }
 
 const SECRET_SUMMARY_KINDS = new Set(["password", "secret", "cvv", "pin", "privateKey", "totp"]);
@@ -68,6 +69,7 @@ export function EntryList({
   onSelect,
   onToggleFavorite,
   onNewEntry,
+  onEntryDoubleClick,
 }: EntryListProps) {
   const { t } = useI18n();
 
@@ -100,6 +102,7 @@ export function EntryList({
                   type="button"
                   className="entry-main"
                   onClick={() => onSelect(entry.id)}
+                  onDoubleClick={() => onEntryDoubleClick?.(entry)}
                   aria-current={selected ? "true" : undefined}
                 >
                   <span className="entry-icon">

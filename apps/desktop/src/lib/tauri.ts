@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { formatFileSize } from "../data/files";
 import { formatRelativeTime } from "./format";
@@ -37,6 +38,13 @@ export interface RecentFileRaw {
 export interface WifiConnectResult {
   status: "connected" | "already-configured";
   message: string;
+}
+
+export interface KdfInfo {
+  algorithm: string;
+  iterations: number | null;
+  memoryBytes: number | null;
+  parallelism: number | null;
 }
 
 /** Payload de escritura para crear o actualizar una entrada. */
@@ -88,6 +96,10 @@ export function vaultSave(): Promise<void> {
 
 export function vaultClose(): Promise<void> {
   return invoke<void>("vault_close");
+}
+
+export function vaultKdfInfo(): Promise<KdfInfo> {
+  return invoke<KdfInfo>("vault_kdf_info");
 }
 
 export function entriesList(): Promise<RpcEntry[]> {
@@ -154,6 +166,14 @@ export async function pickSaveLocation(defaultName: string): Promise<string | nu
     filters: [{ name: "Bóveda KDBX", extensions: ["kdbx"] }],
   });
   return typeof selected === "string" ? selected : null;
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (!isTauri()) {
+    window.open(url, "_blank", "noopener");
+    return;
+  }
+  await openUrl(url);
 }
 
 export function recentToFile(raw: RecentFileRaw): import("../data/files").VaultFile {
