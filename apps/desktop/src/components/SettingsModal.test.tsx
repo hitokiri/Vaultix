@@ -249,6 +249,7 @@ describe("SettingsModal", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Ocultar TOTP en el detalle de la entrada" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Ocultar las notas en el detalle de la entrada" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Iniciar el agente SSH" })).toBeInTheDocument();
   });
 
   it("la pestaña Interfaz ofrece color de contraseña, monoespaciada, bandeja, minimizar al cerrar y restablecer", () => {

@@ -21,11 +21,7 @@ pub fn spawn(app: AppHandle) {
         .name("session-lock-monitor".to_string())
         .spawn(move || windows::monitor(app))
         .expect("no se pudo iniciar el monitor de sesión");
-    #[cfg(not(any(
-        target_os = "linux",
-        target_os = "macos",
-        target_os = "windows"
-    )))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
     let _ = app;
 }
 
@@ -190,7 +186,11 @@ mod macos {
     }
 
     fn c_string(value: &str) -> Vec<c_char> {
-        value.chars().chain(std::iter::once('\0')).map(|char| char as c_char).collect()
+        value
+            .chars()
+            .chain(std::iter::once('\0'))
+            .map(|char| char as c_char)
+            .collect()
     }
 }
 
@@ -330,7 +330,12 @@ mod windows {
         }
     }
 
-    unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, w_param: WPARAM, l_param: LPARAM) -> LRESULT {
+    unsafe extern "system" fn wnd_proc(
+        hwnd: HWND,
+        msg: u32,
+        w_param: WPARAM,
+        l_param: LPARAM,
+    ) -> LRESULT {
         match msg {
             WM_WTSSESSION_CHANGE => {
                 match w_param {

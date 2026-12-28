@@ -423,6 +423,24 @@ a {
   display: none;
 }
 
+/* Ajustes → Seguridad: bloque del agente SSH local. */
+.ssh-agent-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.ssh-agent-status {
+  margin: 0;
+  font-weight: 600;
+}
+
+.ssh-agent-socket {
+  word-break: break-all;
+}
+
 .topbar-actions {
   margin-left: auto;
   display: flex;

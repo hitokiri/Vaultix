@@ -27,7 +27,10 @@ pub fn default_labels() -> TrayLabels {
     }
 }
 
-pub fn build_menu<R: Runtime, M: Manager<R>>(manager: &M, labels: &TrayLabels) -> tauri::Result<Menu<R>> {
+pub fn build_menu<R: Runtime, M: Manager<R>>(
+    manager: &M,
+    labels: &TrayLabels,
+) -> tauri::Result<Menu<R>> {
     let show = MenuItemBuilder::with_id("toggle", &labels.toggle).build(manager)?;
     let lock = MenuItemBuilder::with_id("lock", &labels.lock).build(manager)?;
     let settings = MenuItemBuilder::with_id("settings", &labels.settings).build(manager)?;
@@ -49,10 +52,16 @@ pub fn spawn(app: &App) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "toggle" => toggle_window(app),
             "lock" => {
-                let _ = app.emit(session_lock::SESSION_LOCK_EVENT, serde_json::json!({ "locked": true }));
+                let _ = app.emit(
+                    session_lock::SESSION_LOCK_EVENT,
+                    serde_json::json!({ "locked": true }),
+                );
             }
             "settings" => {
-                let _ = app.emit(TRAY_COMMAND_EVENT, serde_json::json!({ "action": "settings" }));
+                let _ = app.emit(
+                    TRAY_COMMAND_EVENT,
+                    serde_json::json!({ "action": "settings" }),
+                );
             }
             "docs" => {
                 let _ = app.emit(TRAY_COMMAND_EVENT, serde_json::json!({ "action": "docs" }));
@@ -75,7 +84,10 @@ pub fn spawn(app: &App) -> tauri::Result<()> {
         .tray
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(tray);
-    *state.tray_active.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = true;
+    *state
+        .tray_active
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = true;
     Ok(())
 }
 
@@ -83,19 +95,28 @@ pub fn spawn(app: &App) -> tauri::Result<()> {
 pub fn set_enabled(app: &tauri::AppHandle, enabled: bool) {
     let state = app.state::<AppState>();
     let built = {
-        let tray = state.tray.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tray = state
+            .tray
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(icon) = tray.as_ref() {
             let _ = icon.set_visible(enabled);
         }
         tray.is_some()
     };
-    *state.tray_active.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = built && enabled;
+    *state
+        .tray_active
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = built && enabled;
 }
 
 /// Reemplaza las etiquetas del menú (cambio de idioma en el frontend).
 pub fn set_menu(app: &tauri::AppHandle, labels: TrayLabels) {
     let state = app.state::<AppState>();
-    let tray = state.tray.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let tray = state
+        .tray
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(icon) = tray.as_ref() else {
         return;
     };

@@ -231,8 +231,12 @@ Opened from the topbar gear. Five tabs:
 - **Lock the vault when the window is minimized:** minimizing the window closes the
   vault session (off by default).
 - **Lock the vault when the system session is locked:** locking your user session in
-  the operating system closes the vault session. Detection is available on Linux;
-  macOS and Windows come later.
+  the operating system closes the vault session. Detection is available on Linux,
+  macOS and Windows.
+- **SSH agent (functional KeeAgent equivalent, v1):** starts a local SSH agent that
+  exposes the ed25519 SSH keys (OpenSSH PEM format, no passphrase) of the open vault
+  on a unix socket; point `SSH_AUTH_SOCK` to the path it shows. It stops by itself
+  when the vault locks. Linux and macOS only.
 - **Hide TOTP in the entry detail** and **Hide notes in the entry detail:** hide those
   blocks from the detail panel (useful when sharing your screen); the data stays in
   the file.

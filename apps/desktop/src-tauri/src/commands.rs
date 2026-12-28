@@ -385,8 +385,13 @@ fn trash_path(target: &Path, open_vault: Option<&Path>) -> CommandResult<()> {
 pub async fn file_trash(path: String, state: State<'_, AppState>) -> CommandResult<()> {
     let target = PathBuf::from(&path);
     let open = {
-        let session = state.session.lock().map_err(|_| STATE_POISONED.to_string())?;
-        session.as_ref().map(|session| session.vault.path().to_path_buf())
+        let session = state
+            .session
+            .lock()
+            .map_err(|_| STATE_POISONED.to_string())?;
+        session
+            .as_ref()
+            .map(|session| session.vault.path().to_path_buf())
     };
     trash_path(&target, open.as_deref())
 }
@@ -416,7 +421,103 @@ pub async fn custom_templates_save(
 
 #[tauri::command]
 pub fn tray_active(state: State<'_, AppState>) -> bool {
-    state.tray_active.lock().map_or(false, |active| *active)
+    state
+        .tray_active
+        .lock()
+        .map(|active| *active)
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+pub async fn ssh_agent_start(app: AppHandle) -> CommandResult<AgentStatus> {
+    #[cfg(unix)]
+    {
+        let state = app.state::<AppState>();
+        let running = state
+            .ssh_agent
+            .lock()
+            .map(|agent| agent.is_some())
+            .unwrap_or(false);
+        if running {
+            return Ok(status_of(&app));
+        }
+        let config_dir = app
+            .path()
+            .app_config_dir()
+            .map_err(|_| NO_CONFIG_DIR.to_string())?;
+        let handle =
+            crate::ssh_agent::spawn(&app, config_dir).map_err(|error| error.to_string())?;
+        *state
+            .ssh_agent
+            .lock()
+            .map_err(|_| STATE_POISONED.to_string())? = Some(handle);
+        Ok(status_of(&app))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = app;
+        Err("el agente SSH solo está disponible en Linux y macOS".to_string())
+    }
+}
+
+#[tauri::command]
+pub async fn ssh_agent_stop(app: AppHandle) {
+    #[cfg(unix)]
+    {
+        let state = app.state::<AppState>();
+        if let Some(handle) = state
+            .ssh_agent
+            .lock()
+            .ok()
+            .and_then(|mut agent| agent.take())
+        {
+            handle.stop();
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = app;
+}
+
+#[tauri::command]
+pub async fn ssh_agent_status(app: AppHandle) -> AgentStatus {
+    status_of(&app)
+}
+
+/// Estado del agente SSH expuesto al frontend.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentStatus {
+    pub running: bool,
+    pub socket: String,
+}
+
+#[cfg(unix)]
+fn status_of(app: &AppHandle) -> AgentStatus {
+    let state = app.state::<AppState>();
+    let running = state
+        .ssh_agent
+        .lock()
+        .map(|agent| agent.is_some())
+        .unwrap_or(false);
+    let socket = app
+        .path()
+        .app_config_dir()
+        .map(|dir| {
+            crate::ssh_agent::socket_path(&dir)
+                .to_string_lossy()
+                .to_string()
+        })
+        .unwrap_or_default();
+    AgentStatus { running, socket }
+}
+
+#[cfg(not(unix))]
+fn status_of(app: &AppHandle) -> AgentStatus {
+    let _ = app;
+    AgentStatus {
+        running: false,
+        socket: String::new(),
+    }
 }
 
 #[tauri::command]
@@ -425,7 +526,14 @@ pub fn tray_set_enabled(app: AppHandle, enabled: bool) {
 }
 
 #[tauri::command]
-pub fn tray_set_menu(app: AppHandle, main: String, lock: String, quit: String, settings: String, docs: String) {
+pub fn tray_set_menu(
+    app: AppHandle,
+    main: String,
+    lock: String,
+    quit: String,
+    settings: String,
+    docs: String,
+) {
     crate::tray::set_menu(
         &app,
         crate::tray::TrayLabels {

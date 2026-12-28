@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { KeyRound, X } from "lucide-react";
+import { sshAgentStart, sshAgentStatus, sshAgentStop, type AgentStatus } from "../lib/tauri";
 import { useI18n, type Language } from "../lib/i18n";
 import { useTheme, type Theme } from "../lib/theme";
 import {
@@ -79,6 +80,30 @@ export function SettingsModal({
   const [kdf, setKdf] = useState<KdfInfo | null>(null);
   const [kdfLoaded, setKdfLoaded] = useState(false);
   const [recording, setRecording] = useState<ShortcutId | null>(null);
+  const [agentStatus, setAgentStatus] = useState<AgentStatus | null>(null);
+  const [agentBusy, setAgentBusy] = useState(false);
+
+  useEffect(() => {
+    sshAgentStatus()
+      .then(setAgentStatus)
+      .catch(() => undefined);
+  }, []);
+
+  async function toggleAgent() {
+    setAgentBusy(true);
+    try {
+      if (agentStatus?.running) {
+        await sshAgentStop();
+      } else {
+        await sshAgentStart();
+      }
+      setAgentStatus(await sshAgentStatus());
+    } catch {
+      // el backend informa por su cuenta; mantenemos el estado conocido
+    } finally {
+      setAgentBusy(false);
+    }
+  }
   const [kdfForm, setKdfForm] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [kdfIterations, setKdfIterations] = useState("");
@@ -572,6 +597,32 @@ export function SettingsModal({
               <p className="modal-hint">
                 {t("Detección disponible en Linux, macOS y Windows.")}
               </p>
+
+              <div className="ssh-agent-block">
+                <p className="ssh-agent-status">
+                  {agentStatus?.running
+                    ? t("El agente SSH está en ejecución.")
+                    : t("El agente SSH está detenido.")}
+                </p>
+                <p className="modal-hint">
+                  {t(
+                    "Expone las claves SSH ed25519 de la bóveda abierta en un socket local; apunta SSH_AUTH_SOCK a la ruta mostrada. Solo Linux y macOS.",
+                  )}
+                </p>
+                {agentStatus?.socket ? (
+                  <p className="modal-hint ssh-agent-socket">{agentStatus.socket}</p>
+                ) : null}
+                <button
+                  type="button"
+                  className="ghost-button"
+                  disabled={agentBusy}
+                  onClick={() => {
+                    void toggleAgent();
+                  }}
+                >
+                  {agentStatus?.running ? t("Detener el agente SSH") : t("Iniciar el agente SSH")}
+                </button>
+              </div>
 
               <label className="checkbox-row">
                 <input

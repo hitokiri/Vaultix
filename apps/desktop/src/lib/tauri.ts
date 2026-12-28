@@ -169,6 +169,23 @@ export function traySetMenu(labels: {
   return invoke("tray_set_menu", labels);
 }
 
+export interface AgentStatus {
+  running: boolean;
+  socket: string;
+}
+
+export function sshAgentStart(): Promise<AgentStatus> {
+  return invoke("ssh_agent_start");
+}
+
+export function sshAgentStop(): Promise<void> {
+  return invoke("ssh_agent_stop");
+}
+
+export function sshAgentStatus(): Promise<AgentStatus> {
+  return invoke("ssh_agent_status");
+}
+
 /** Plantillas personalizadas persistidas del diseñador (JSON en el dir de config). */
 export function customTemplatesList(): Promise<Template[]> {
   return invoke<Template[]>("custom_templates_list");

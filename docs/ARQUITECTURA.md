@@ -66,7 +66,7 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   sistema, Linux) y `file_watch::spawn` (cambios externos del archivo), y construye el
   icono de la bandeja del sistema (`tray.rs`, best-effort: sin bandeja disponible la
   app sigue solo con ventana).
-- `invoke_handler` registra los 24 comandos de la tabla siguiente.
+- `invoke_handler` registra los 27 comandos de la tabla siguiente.
 
 ### 3.2 Comandos Tauri (RPC frontend ↔ backend)
 
@@ -88,6 +88,7 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
 | `custom_templates_list/save` | Lee/escribe `custom_templates.json` del dir de configuración (plantillas del diseñador; upsert por id, solo prefijo `custom-`). |
 | `tray_active` | Indica si el icono de la bandeja del sistema se construyó (`AppState.tray_active`). |
 | `tray_set_enabled/set_menu` | Activa o desactiva la visibilidad del icono (ajuste `trayIcon`) y reemplaza las etiquetas del menú al cambiar de idioma. |
+| `ssh_agent_start/stop/status` | Agente SSH local (unix): arranca/detiene el listener y devuelve `{ running, socket }`; sirve las claves ed25519 de la bóveda abierta. |
 
 ### 3.3 Eventos Tauri (backend → frontend)
 
@@ -120,6 +121,10 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   `system-session-lock`), abrir ajustes y documentación (evento `tray-command`) y
   salir; best-effort, con `set_visible`/`set_menu` para el ajuste `trayIcon` y el i18n;
   su estado en `AppState.tray`/`tray_active`.
+- **`ssh_agent.rs`** (unix) — agente SSH local: listener unix en el dir de
+  configuración, protocolo agent2 (version/identities/sign) y claves ed25519 PEM
+  OpenSSH sin passphrase de la bóveda abierta (crate `ring` para firmar); se detiene
+  al bloquear; su manejador vive en `AppState.ssh_agent`.
 
 ## 4. Frontend (src)
 

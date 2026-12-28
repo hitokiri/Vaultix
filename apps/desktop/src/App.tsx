@@ -13,6 +13,7 @@ import {
   entryDelete,
   entryUpdate,
   openExternalUrl,
+  sshAgentStop,
   trayActive,
   traySetEnabled,
   traySetMenu,
@@ -394,6 +395,7 @@ export default function App() {
   }
 
   async function handleLock() {
+    sshAgentStop().catch(() => undefined);
     try {
       await vaultClose();
     } catch {

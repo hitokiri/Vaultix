@@ -6,6 +6,8 @@ mod keychain;
 mod mapping;
 mod recent;
 mod session_lock;
+#[cfg(unix)]
+mod ssh_agent;
 mod state;
 mod tray;
 mod wifi;
@@ -34,6 +36,8 @@ pub fn run() {
             watcher: Arc::new(FileWatcher::default()),
             tray_active: Mutex::new(false),
             tray: Mutex::new(None),
+            #[cfg(unix)]
+            ssh_agent: Mutex::new(None),
         })
         .setup(|app| {
             session_lock::spawn(app.handle().clone());
@@ -65,6 +69,9 @@ pub fn run() {
             commands::tray_active,
             commands::tray_set_enabled,
             commands::tray_set_menu,
+            commands::ssh_agent_start,
+            commands::ssh_agent_stop,
+            commands::ssh_agent_status,
             keychain::keychain_available,
             keychain::keychain_store,
             keychain::keychain_read,

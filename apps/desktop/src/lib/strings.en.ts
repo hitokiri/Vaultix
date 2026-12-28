@@ -513,5 +513,11 @@ export const EN_STRINGS: Record<string, string> = {
   "Abrir la documentación": "Open documentation",
   "Abre el manual dentro de la app; útil con la barra oculta.":
     "Opens the in-app manual; useful with the toolbar hidden.",
+  "El agente SSH está en ejecución.": "The SSH agent is running.",
+  "El agente SSH está detenido.": "The SSH agent is stopped.",
+  "Expone las claves SSH ed25519 de la bóveda abierta en un socket local; apunta SSH_AUTH_SOCK a la ruta mostrada. Solo Linux y macOS.":
+    "Exposes the ed25519 SSH keys of the open vault on a local socket; point SSH_AUTH_SOCK to the shown path. Linux and macOS only.",
+  "Detener el agente SSH": "Stop the SSH agent",
+  "Iniciar el agente SSH": "Start the SSH agent",
   "Salir": "Quit",
 };

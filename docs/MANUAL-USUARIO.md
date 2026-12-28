@@ -240,7 +240,11 @@ Se abren con el engranaje de la topbar. Tienen cinco pestañas:
   de la bóveda se cierra (desactivado por defecto).
 - **Bloquear la bóveda al bloquear la sesión del sistema:** cuando bloqueas la sesión
   de tu usuario en el sistema operativo, Vaultix cierra la sesión de la bóveda. La
-  detección está disponible en Linux; macOS y Windows llegan después.
+  detección está disponible en Linux, macOS y Windows.
+- **Agente SSH (equivalente funcional a KeeAgent, v1):** inicia un agente SSH local
+  que expone las claves SSH ed25519 (formato PEM OpenSSH, sin passphrase) de la
+  bóveda abierta en un socket unix; apunta `SSH_AUTH_SOCK` a la ruta que muestra. Se
+  detiene solo al bloquear la bóveda. Solo Linux y macOS.
 - **Ocultar TOTP en el detalle de la entrada** y **Ocultar las notas en el detalle de
   la entrada:** ocultan esos bloques del panel de detalle (útil al compartir pantalla);
   los datos siguen guardados en el archivo.
