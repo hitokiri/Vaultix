@@ -164,6 +164,22 @@ No hay botón de «Guardar todo»: **cada operación se persiste sola** de forma
 (crear, editar, eliminar, cambiar de plantilla). Cierras la app o se va la luz a
 mitad de nada: el archivo nunca queda a medias.
 
+### Auto-Type
+
+Pulsa `Ctrl/Cmd+Alt+A` (funciona con la app minimizada o en segundo plano) y se abre
+un diálogo con las entradas del vault. Elige una y, tras 0,7 segundos, Vaultix
+escribe en la ventana enfocada: **usuario, Tab y contraseña** (los campos
+`username` o `user` y `password` de la plantilla de la entrada). Úsalo en cualquier
+formulario de login: enfoca la ventana de destino, pulsa el atajo y elige la entrada.
+
+Notas:
+
+- En Linux usa XTest y requiere sesión **X11**; en **Wayland** no está soportado
+  (el sistema no permite inyectar teclas sintéticas).
+- En Windows y macOS la escritura admite el juego completo de caracteres unicode.
+- El atajo es fijo; si el sistema operativo indica que ya lo ocupa otra aplicación,
+  el diálogo no se abrirá.
+
 ---
 
 ## 5. Plantillas integradas
@@ -264,8 +280,8 @@ Se abren con el engranaje de la topbar. Tienen cinco pestañas:
   texto para no pelear con el editor.
 - Puedes grabar una combinación nueva (requiere `Ctrl`/`⌘` como modificadora),
   desactivar un atajo o volver al valor por defecto.
-- Los atajos globales del sistema operativo (funcionar con la app minimizada) no
-  están disponibles.
+- El atajo global de **Auto-Type** (`Ctrl/Cmd+Alt+A`) funciona también con la app
+  minimizada o en segundo plano; el resto necesita la ventana enfocada.
 
 ### Gestión de entradas
 
@@ -300,8 +316,8 @@ Se abren con el engranaje de la topbar. Tienen cinco pestañas:
 
 Opciones de KeePassXC que no aplican o llegan después: movilidad de la barra de
 herramientas (la topbar de Vaultix es fija), barra de menús (Vaultix no tiene),
-Auto-Type, integración con navegadores, KeeShare, SSH agent y Secret Service
-(funciones enteras de Fase 2/3).
+integración con navegadores, KeeShare y Secret Service (funciones enteras de
+Fase 2/3).
 
 **Bandeja del sistema:** Vaultix muestra un icono en la bandeja con cinco acciones:
 mostrar u ocultar la ventana, bloquear la bóveda, abrir ajustes, abrir la documentación

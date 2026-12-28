@@ -441,6 +441,10 @@ a {
   word-break: break-all;
 }
 
+.auto-type-modal {
+  width: min(560px, 92vw);
+}
+
 .topbar-actions {
   margin-left: auto;
   display: flex;

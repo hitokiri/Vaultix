@@ -186,6 +186,10 @@ export function sshAgentStatus(): Promise<AgentStatus> {
   return invoke("ssh_agent_status");
 }
 
+export function autoType(entryId: string): Promise<void> {
+  return invoke("auto_type", { entryId });
+}
+
 /** Plantillas personalizadas persistidas del diseñador (JSON en el dir de config). */
 export function customTemplatesList(): Promise<Template[]> {
   return invoke<Template[]>("custom_templates_list");

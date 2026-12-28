@@ -4,7 +4,7 @@ use std::sync::MutexGuard;
 use chrono::{DateTime, Utc};
 use keepass::{config::KdfConfig, db::EntryId};
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 use vaultix_core::{KdfParams, MasterKey, Vault};
 
@@ -518,6 +518,58 @@ fn status_of(app: &AppHandle) -> AgentStatus {
         running: false,
         socket: String::new(),
     }
+}
+
+#[tauri::command]
+pub async fn auto_type(app: AppHandle, entry_id: String) -> CommandResult<()> {
+    let open = {
+        let state = app.state::<AppState>();
+        let session = state
+            .session
+            .lock()
+            .map_err(|_| STATE_POISONED.to_string())?;
+        session.is_some()
+    };
+    if !open {
+        return Err("Abre la bóveda antes de usar Auto-Type".to_string());
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(crate::auto_type::TYPE_DELAY);
+        if let Err(error) = run_auto_type(&app, &entry_id) {
+            let _ = app.emit(
+                crate::auto_type::AUTO_TYPE_ERROR_EVENT,
+                serde_json::json!({ "message": error }),
+            );
+        }
+    });
+    Ok(())
+}
+
+fn run_auto_type(app: &AppHandle, entry_id: &str) -> Result<(), String> {
+    let (username, password) = entry_credentials(app, entry_id)?;
+    crate::auto_type::inject(&crate::auto_type::sequence(&username, &password))
+}
+
+fn entry_credentials(app: &AppHandle, entry_id: &str) -> Result<(String, String), String> {
+    let state = app.state::<AppState>();
+    let session = state
+        .session
+        .lock()
+        .map_err(|_| STATE_POISONED.to_string())?;
+    let session = session.as_ref().ok_or("la bóveda está cerrada")?;
+    let id = Uuid::parse_str(entry_id).map_err(|_| "id de entrada inválido")?;
+    let entry = session
+        .vault
+        .database()
+        .iter_all_entries()
+        .find(|entry| entry.id().uuid() == id)
+        .ok_or("la entrada ya no existe")?;
+    let field = |key: &str| entry.fields.get(key).map(|value| value.get().clone());
+    let username = field("username")
+        .or_else(|| field("user"))
+        .unwrap_or_default();
+    let password = field("password").unwrap_or_default();
+    Ok((username, password))
 }
 
 #[tauri::command]

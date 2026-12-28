@@ -1,3 +1,4 @@
+mod auto_type;
 mod backup;
 mod commands;
 mod custom_templates;
@@ -14,7 +15,7 @@ mod wifi;
 
 use std::sync::{Arc, Mutex};
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 use file_watch::FileWatcher;
 use state::AppState;
@@ -22,6 +23,7 @@ use state::AppState;
 pub fn run() {
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init());
 
@@ -45,6 +47,17 @@ pub fn run() {
             file_watch::spawn(app.handle().clone(), watcher);
             if let Err(error) = tray::spawn(app) {
                 eprintln!("la bandeja del sistema no está disponible en este entorno: {error}");
+            }
+            use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+            if let Err(error) = app.global_shortcut().on_shortcut(
+                auto_type::AUTO_TYPE_SHORTCUT,
+                move |app, _, event| {
+                    if event.state == ShortcutState::Pressed {
+                        let _ = app.emit(auto_type::AUTO_TYPE_REQUEST_EVENT, ());
+                    }
+                },
+            ) {
+                eprintln!("el hotkey global de Auto-Type no está disponible: {error}");
             }
             Ok(())
         })
@@ -72,6 +85,7 @@ pub fn run() {
             commands::ssh_agent_start,
             commands::ssh_agent_stop,
             commands::ssh_agent_status,
+            commands::auto_type,
             keychain::keychain_available,
             keychain::keychain_store,
             keychain::keychain_read,

@@ -160,6 +160,22 @@ There is no "save all" button: **every operation is persisted on its own**, atom
 (create, edit, delete, template changes). Close the app or lose power mid-operation:
 the file is never left half-written.
 
+### Auto-Type
+
+Press `Ctrl/Cmd+Alt+A` (works while the app is minimized or in the background) and a
+dialog listing the vault's entries opens. Pick one and, after 0.7 seconds, Vaultix
+types into the focused window: **username, Tab and password** (the entry template's
+`username` or `user` and `password` fields). Use it in any login form: focus the
+target window, press the shortcut and pick the entry.
+
+Notes:
+
+- On Linux it uses XTest and requires an **X11** session; **Wayland** is unsupported
+  (the system does not allow injecting synthetic key events).
+- On Windows and macOS typing covers the full unicode character set.
+- The shortcut is fixed; if the operating system reports it as already taken by
+  another application, the dialog will not open.
+
 ---
 
 ## 5. Built-in templates
@@ -253,8 +269,9 @@ Opened from the topbar gear. Five tabs:
   username** (`Ctrl/Cmd+Shift+U`) and **Toggle favorite** (`Ctrl/Cmd+Shift+F`). These
   are ignored while you type in a text field so they don't fight the editor.
 - You can record a new combination (requires `Ctrl`/`⌘` as a modifier), disable a
-  shortcut or restore the default.
-- System-wide OS shortcuts (working while the app is minimized) are not available.
+  shortcut or restore its default.
+- The **Auto-Type** global shortcut (`Ctrl/Cmd+Alt+A`) also works while the app is
+  minimized or in the background; the rest need the window focused.
 
 ### Entry Management
 
@@ -285,8 +302,8 @@ Opened from the topbar gear. Five tabs:
   for confirmation before applying).
 
 KeePassXC options that don't apply or come later: toolbar movability (the Vaultix
-topbar is fixed), menubar (Vaultix has none), Auto-Type, browser integration, KeeShare,
-SSH agent and Secret Service (full Phase 2/3 features).
+topbar is fixed), menubar (Vaultix has none), browser integration, KeeShare and
+Secret Service (full Phase 2/3 features).
 
 **System tray:** Vaultix shows a tray icon with five actions: show or hide the
 window, lock the vault, open settings, open documentation, and quit. When an entry's

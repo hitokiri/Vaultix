@@ -519,5 +519,10 @@ export const EN_STRINGS: Record<string, string> = {
     "Exposes the ed25519 SSH keys of the open vault on a local socket; point SSH_AUTH_SOCK to the shown path. Linux and macOS only.",
   "Detener el agente SSH": "Stop the SSH agent",
   "Iniciar el agente SSH": "Start the SSH agent",
+  "Elige la entrada": "Choose the entry",
+  "Ninguna entrada coincide con la búsqueda.": "No entry matches the search.",
+  "Al elegir una entrada, tras 0,7 s se escriben usuario, Tab y contraseña en la ventana enfocada. En Linux requiere sesión X11 (Wayland no soportado).":
+    "Once you pick an entry, after 0.7 s username, Tab and password are typed into the focused window. On Linux it requires an X11 session (Wayland unsupported).",
+  "No se pudo ejecutar Auto-Type.": "Auto-Type could not run.",
   "Salir": "Quit",
 };

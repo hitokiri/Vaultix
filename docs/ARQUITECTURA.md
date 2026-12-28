@@ -63,10 +63,11 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   `Session` guarda la `Vault` abierta; el mutex serializa el acceso y cada comando
   pasa por `lock_session` (`commands.rs:95`).
 - `setup()` lanza dos hilos/monitores: `session_lock::spawn` (bloqueo de sesión del
-  sistema, Linux) y `file_watch::spawn` (cambios externos del archivo), y construye el
-  icono de la bandeja del sistema (`tray.rs`, best-effort: sin bandeja disponible la
-  app sigue solo con ventana).
-- `invoke_handler` registra los 27 comandos de la tabla siguiente.
+  sistema, Linux) y `file_watch::spawn` (cambios externos del archivo), registra el
+  hotkey global de Auto-Type (`CommandOrControl+Alt+A`, best-effort: si el SO lo
+  rechaza la app sigue funcionando), y construye el icono de la bandeja del sistema
+  (`tray.rs`, best-effort: sin bandeja disponible la app sigue solo con ventana).
+- `invoke_handler` registra los 28 comandos de la tabla siguiente.
 
 ### 3.2 Comandos Tauri (RPC frontend ↔ backend)
 
@@ -89,6 +90,7 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
 | `tray_active` | Indica si el icono de la bandeja del sistema se construyó (`AppState.tray_active`). |
 | `tray_set_enabled/set_menu` | Activa o desactiva la visibilidad del icono (ajuste `trayIcon`) y reemplaza las etiquetas del menú al cambiar de idioma. |
 | `ssh_agent_start/stop/status` | Agente SSH local (unix): arranca/detiene el listener y devuelve `{ running, socket }`; sirve las claves ed25519 de la bóveda abierta. |
+| `auto_type` | Auto-Type (v1): tras 700 ms lee `username`/`user` + `password` de la entrada y las inyecta en la ventana enfocada; errores por el evento `auto-type-error`. |
 
 ### 3.3 Eventos Tauri (backend → frontend)
 
@@ -125,6 +127,11 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   configuración, protocolo agent2 (version/identities/sign) y claves ed25519 PEM
   OpenSSH sin passphrase de la bóveda abierta (crate `ring` para firmar); se detiene
   al bloquear; su manejador vive en `AppState.ssh_agent`.
+- **`auto_type.rs`** — Auto-Type (v1): `sequence()` arma usuario + Tab + contraseña,
+  `inject()` despacha a SendInput unicode (Windows), CGEvent unicode (macOS) o XTest
+  con `x11_keymap` ASCII US (Linux X11; Wayland → error claro). El hotkey global
+  `CommandOrControl+Alt+A` llega vía `tauri-plugin-global-shortcut` y emite
+  `auto-type-request`; el frontend responde con el diálogo `AutoTypeModal`.
 
 ## 4. Frontend (src)
 

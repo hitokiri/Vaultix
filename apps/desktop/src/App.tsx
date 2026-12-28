@@ -13,6 +13,7 @@ import {
   entryDelete,
   entryUpdate,
   openExternalUrl,
+  autoType,
   sshAgentStop,
   trayActive,
   traySetEnabled,
@@ -42,6 +43,7 @@ import { NewEntryModal } from "./components/NewEntryModal";
 import { buildSuggestions } from "./lib/suggestions";
 import { SettingsModal } from "./components/SettingsModal";
 import { DocsModal } from "./components/DocsModal";
+import { AutoTypeModal } from "./components/AutoTypeModal";
 import { TemplateModal } from "./components/TemplateModal";
 import { LockScreen } from "./components/LockScreen";
 import { Toast } from "./components/Toast";
@@ -91,6 +93,7 @@ export default function App() {
   const [customTemplates, setCustomTemplates] = useState<Template[]>([]);
   const [showSettings, setShowSettings] = useState(false);
   const [showDocs, setShowDocs] = useState(false);
+  const [showAutoType, setShowAutoType] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
   // Las plantillas del diseñador viven en el dir de config del sistema: se
@@ -220,6 +223,37 @@ export default function App() {
       if (cancelled) return;
       if (event.payload.action === "settings") setShowSettings(true);
       if (event.payload.action === "docs") setShowDocs(true);
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (locked) return;
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void listen("auto-type-request", () => {
+      if (!cancelled) setShowAutoType(true);
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [locked]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void listen<{ message: string }>("auto-type-error", (event) => {
+      if (!cancelled) showToast(event.payload.message, "info");
     }).then((fn) => {
       if (cancelled) fn();
       else unlisten = fn;
@@ -548,6 +582,11 @@ export default function App() {
     });
   }
 
+  function handleAutoTypePick(entryId: string) {
+    setShowAutoType(false);
+    autoType(entryId).catch(() => showToast(t("No se pudo ejecutar Auto-Type."), "info"));
+  }
+
   function handleEntryDoubleClick(entry: VaultEntry) {
     if (settings.doubleClickAction === "none") return;
     const template = getTemplate(vault.templates, entry.templateId);
@@ -801,6 +840,14 @@ export default function App() {
       ) : null}
 
       {showDocs ? <DocsModal onClose={() => setShowDocs(false)} /> : null}
+
+      {showAutoType && !locked ? (
+        <AutoTypeModal
+          entries={vault.entries}
+          onClose={() => setShowAutoType(false)}
+          onPick={handleAutoTypePick}
+        />
+      ) : null}
 
       {toast ? <Toast key={toast.id} message={toast.message} tone={toast.tone} /> : null}
     </div>
