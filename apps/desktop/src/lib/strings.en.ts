@@ -35,8 +35,8 @@ export const EN_STRINGS: Record<string, string> = {
   "Bloquear la bóveda al minimizar la ventana": "Lock the vault when the window is minimized",
   "Bloquear la bóveda al bloquear la sesión del sistema":
     "Lock the vault when the system session is locked",
-  "Detección disponible en Linux; macOS y Windows llegan después.":
-    "Detection is available on Linux; macOS and Windows come later.",
+  "Detección disponible en Linux, macOS y Windows.":
+    "Detection is available on Linux, macOS and Windows.",
   "Ocultar TOTP en el detalle de la entrada": "Hide TOTP in the entry detail",
   "Ocultar las notas en el detalle de la entrada": "Hide notes in the entry detail",
   "Minimizar la ventana al desbloquear la bóveda": "Minimize the window when unlocking the vault",

@@ -316,8 +316,8 @@ own timestamped copy next to the file.
 - **On inactivity:** the topbar **Security** menu. Configurable timeout (off, 1, 5,
   10 — default —, 30 or 60 minutes). When it fires, the session closes and the lock
   screen returns.
-- **On system session lock (Linux):** if you lock your desktop session, Vaultix locks
-  too. (macOS and Windows: pending.)
+- **On system session lock:** if you lock your desktop session, Vaultix locks
+  too (Linux, macOS and Windows).
 
 When locked, the derived key is dropped from memory; getting back in requires the
 password (or the keychain, if you remembered it).

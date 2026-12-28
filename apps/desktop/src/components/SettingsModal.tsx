@@ -558,7 +558,7 @@ export function SettingsModal({
                 <span>{t("Bloquear la bóveda al bloquear la sesión del sistema")}</span>
               </label>
               <p className="modal-hint">
-                {t("Detección disponible en Linux; macOS y Windows llegan después.")}
+                {t("Detección disponible en Linux, macOS y Windows.")}
               </p>
 
               <label className="checkbox-row">

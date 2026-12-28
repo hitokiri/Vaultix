@@ -94,7 +94,7 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
 | Evento | Emisor | Consumidor |
 | --- | --- | --- |
 | `vault-file-changed` | `file_watch.rs` (poll de mtime cada 2 s; los guardados propios se absorben con `note_saved`) | `lib/vaultFileChange.ts` → toast |
-| `system-session-lock` | `session_lock.rs` (sondea `LockedHint` de logind vía D-Bus cada 2 s; solo Linux) | `lib/sessionLock.ts` → mismo `handleLock` del timeout |
+| `system-session-lock` | `session_lock.rs` (Linux: sondea `LockedHint` de logind vía D-Bus cada 2 s; macOS: notificaciones distribuidas `com.apple.screenIsLocked/Unlocked`; Windows: notificaciones WTS de sesión en una ventana oculta) | `lib/sessionLock.ts` → mismo `handleLock` del timeout |
 
 ### 3.4 Módulos de apoyo
 
@@ -360,6 +360,7 @@ Los tests de keychain se saltean automáticamente sin keychain del sistema (CI);
   o parche en Fase 2 (el trait `KeySource` ya está listo).
 - Custom data binario / adjuntos: el crate solo expone `Value<String>` → Fase 3+.
 - Recarga automática tras cambios externos: hoy solo hay aviso.
-- Bloqueo por sesión del sistema: solo Linux (faltan notificaciones de macOS/Windows).
+- Bloqueo por sesión del sistema: Linux, macOS y Windows (FFI crudo de CoreFoundation
+  y user32/wtsapi32; el crate `zbus` queda gateado a Linux).
 - Plantillas del diseñador: solo en memoria (persistencia pendiente).
 - YubiKey y passkey del teléfono: simulados en la UI (Fase 2).

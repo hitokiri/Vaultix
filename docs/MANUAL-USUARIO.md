@@ -331,8 +331,8 @@ su propia copia timestamped junto al archivo.
 - **Por inactividad:** menú **Seguridad** de la topbar. Timeout configurable
   (desactivado, 1, 5, 10, 15 por defecto, 30 o 60 minutos). Al cumplirse, la sesión
   se cierra y vuelve la pantalla de bloqueo.
-- **Al bloquear la sesión del sistema (Linux):** si bloqueas tu sesión de escritorio,
-  Vaultix se bloquea también. (macOS y Windows: pendiente.)
+- **Al bloquear la sesión del sistema:** si bloqueas tu sesión de escritorio,
+  Vaultix se bloquea también (Linux, macOS y Windows).
 
 Al bloquear, la llave derivada se descarta de la memoria; volver a entrar exige la
 contraseña (o el keychain, si la recordaste).
