@@ -132,7 +132,7 @@ fn serve(stream: UnixStream, provider: KeyProvider) {
             _ => {
                 write_msg(&mut stream, &[RESPONSE_FAILURE]).ok();
             }
-        };
+        }
     }
 }
 
