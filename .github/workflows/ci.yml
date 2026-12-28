@@ -46,6 +46,8 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npm run build
+      - name: Badges y selector del README
+        run: node scripts/check-readme-badges.mjs
 
   security:
     name: Security (audit + semgrep)
