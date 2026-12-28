@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
+import { listen } from "@tauri-apps/api/event";
 import { BookOpen, Cloud, Languages, Lock, Moon, RefreshCw, Search, Settings as SettingsIcon, Sun, X } from "lucide-react";
 import type { CategoryId, Template, VaultData, VaultEntry } from "./types";
 import { BUILTIN_TEMPLATES, CATEGORIES, getAllFields, getTemplate } from "./data/templates";
@@ -125,6 +126,8 @@ export default function App() {
       main: t("Mostrar u ocultar la ventana"),
       lock: t("Bloquear la bóveda"),
       quit: t("Salir"),
+      settings: t("Ajustes"),
+      docs: t("Documentación"),
     }).catch(() => undefined);
   }, [t]);
 
@@ -172,6 +175,8 @@ export default function App() {
     const isMac = isMacPlatform();
     const focusCombo = settings.shortcuts.focusSearch;
     const lockCombo = settings.shortcuts.lockVault;
+    const settingsCombo = settings.shortcuts.openSettings;
+    const docsCombo = settings.shortcuts.openDocs;
     function onKeyDown(event: KeyboardEvent) {
       if (shortcutMatches(event, focusCombo, isMac)) {
         event.preventDefault();
@@ -183,13 +188,46 @@ export default function App() {
         void handleLock();
         return;
       }
+      if (shortcutMatches(event, settingsCombo, isMac)) {
+        event.preventDefault();
+        setShowSettings(true);
+        return;
+      }
+      if (shortcutMatches(event, docsCombo, isMac)) {
+        event.preventDefault();
+        setShowDocs(true);
+        return;
+      }
       if (event.key === "Escape" && document.activeElement === searchRef.current) {
         setSearch("");
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [locked, settings.shortcuts.focusSearch, settings.shortcuts.lockVault]);
+  }, [
+    locked,
+    settings.shortcuts.focusSearch,
+    settings.shortcuts.lockVault,
+    settings.shortcuts.openSettings,
+    settings.shortcuts.openDocs,
+  ]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void listen<{ action: string }>("tray-command", (event) => {
+      if (cancelled) return;
+      if (event.payload.action === "settings") setShowSettings(true);
+      if (event.payload.action === "docs") setShowDocs(true);
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.fontSize = settings.fontSize;
@@ -574,7 +612,11 @@ export default function App() {
   }
 
   return (
-    <div className={`app-shell${settings.monospaceNotes ? " mono-notes" : ""}`}>
+    <div
+      className={`app-shell${settings.monospaceNotes ? " mono-notes" : ""}${
+        settings.showTopbar ? "" : " topbar-hidden"
+      }`}
+    >
       <Sidebar
         categories={CATEGORIES}
         templates={vault.templates}

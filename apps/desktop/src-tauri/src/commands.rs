@@ -425,13 +425,15 @@ pub fn tray_set_enabled(app: AppHandle, enabled: bool) {
 }
 
 #[tauri::command]
-pub fn tray_set_menu(app: AppHandle, main: String, lock: String, quit: String) {
+pub fn tray_set_menu(app: AppHandle, main: String, lock: String, quit: String, settings: String, docs: String) {
     crate::tray::set_menu(
         &app,
         crate::tray::TrayLabels {
             toggle: main,
             lock,
             quit,
+            settings,
+            docs,
         },
     );
 }

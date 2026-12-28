@@ -269,6 +269,19 @@ describe("SettingsModal", () => {
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Mostrar el icono de la bandeja del sistema" }));
     expect(onChange).toHaveBeenCalledWith({ trayIcon: false });
+
+    expect(screen.getByRole("checkbox", { name: "Mostrar la barra de herramientas" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Mostrar la barra de herramientas" }));
+    expect(onChange).toHaveBeenCalledWith({ showTopbar: false });
+  });
+
+  it("ofrece atajos para abrir ajustes y documentación", () => {
+    renderModal();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Atajos" }));
+
+    expect(screen.getByText("Abrir ajustes")).toBeInTheDocument();
+    expect(screen.getByText("Abrir la documentación")).toBeInTheDocument();
   });
 
   it("restablecer exige confirmación y devuelve los valores por defecto", () => {

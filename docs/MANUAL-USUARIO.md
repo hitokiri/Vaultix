@@ -250,7 +250,9 @@ Se abren con el engranaje de la topbar. Tienen cinco pestañas:
 ![Pestaña Atajos de Ajustes](img/settings-shortcuts.png)
 
 - **Buscar en el vault** (`Ctrl/Cmd+K`) y **Bloquear la bóveda** (`Ctrl/Cmd+Shift+L`)
-  funcionan en cualquier parte de la app.
+  funcionan en cualquier parte de la app. **Abrir ajustes** (`Ctrl/Cmd+,`) y **Abrir la
+  documentación** (`Ctrl/Cmd+Shift+D`) también funcionan en cualquier parte y resultan
+  útiles con la barra de herramientas oculta.
 - Sobre la entrada seleccionada: **Nueva entrada** (`Ctrl/Cmd+N`), **Eliminar la
   entrada seleccionada** (`Ctrl/Cmd+Shift+Backspace`), **Copiar la contraseña**
   (`Ctrl/Cmd+Shift+C`), **Copiar el usuario** (`Ctrl/Cmd+Shift+U`) y **Alternar
@@ -285,7 +287,10 @@ Se abren con el engranaje de la topbar. Tienen cinco pestañas:
   en lugar de terminarla (desactivado por defecto).
 - **Mostrar el icono de la bandeja del sistema:** activa o desactiva el icono de la
   bandeja (desactivado solo si lo desmarcas; su menú permite mostrar u ocultar la
-  ventana, bloquear la bóveda y salir).
+  ventana, bloquear la bóveda, abrir ajustes y documentación, y salir).
+- **Mostrar la barra de herramientas:** al desmarcarla se oculta la topbar; ajustes y
+  documentación siguen accesibles con los atajos `Ctrl/Cmd+,` y `Ctrl/Cmd+Shift+D` o
+  desde el menú de la bandeja.
 - **Restablecer ajustes por defecto…:** vuelve todos los ajustes a sus valores
   iniciales (pide confirmación antes de aplicar).
 
@@ -294,8 +299,9 @@ herramientas (la topbar de Vaultix es fija), barra de menús (Vaultix no tiene),
 Auto-Type, integración con navegadores, KeeShare, SSH agent y Secret Service
 (funciones enteras de Fase 2/3).
 
-**Bandeja del sistema:** Vaultix muestra un icono en la bandeja con tres acciones:
-mostrar u ocultar la ventana, bloquear la bóveda y salir. Con la acción de doble clic
+**Bandeja del sistema:** Vaultix muestra un icono en la bandeja con cinco acciones:
+mostrar u ocultar la ventana, bloquear la bóveda, abrir ajustes, abrir la documentación
+y salir. Con la acción de doble clic
 de una entrada en «abrir en el navegador», la ventana se oculta a la bandeja después de
 abrir el enlace, siempre que la bandeja esté disponible en el entorno de escritorio.
 El menú se traduce con el idioma de la interfaz y el icono puede desactivarse en

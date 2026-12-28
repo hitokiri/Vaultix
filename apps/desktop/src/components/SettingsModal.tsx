@@ -22,7 +22,9 @@ type ShortcutId =
   | "deleteEntry"
   | "copyPassword"
   | "copyUsername"
-  | "toggleFavorite";
+  | "toggleFavorite"
+  | "openSettings"
+  | "openDocs";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "general", label: "General" },
@@ -44,6 +46,16 @@ const SHORTCUT_ROWS: { id: ShortcutId; label: string; hint: string }[] = [
   { id: "copyPassword", label: "Copiar la contraseña", hint: "De la entrada seleccionada." },
   { id: "copyUsername", label: "Copiar el usuario", hint: "De la entrada seleccionada." },
   { id: "toggleFavorite", label: "Alternar favorito", hint: "De la entrada seleccionada." },
+  {
+    id: "openSettings",
+    label: "Abrir ajustes",
+    hint: "Abre la ventana de ajustes; útil con la barra de herramientas oculta.",
+  },
+  {
+    id: "openDocs",
+    label: "Abrir la documentación",
+    hint: "Abre el manual dentro de la app; útil con la barra oculta.",
+  },
 ];
 
 interface SettingsModalProps {
@@ -739,6 +751,20 @@ export function SettingsModal({
               <p className="modal-hint">
                 {t(
                   "El menú de la bandeja permite mostrar u ocultar la ventana, bloquear la bóveda y salir.",
+                )}
+              </p>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={settings.showTopbar}
+                  onChange={(event) => onChange({ showTopbar: event.target.checked })}
+                />
+                <span>{t("Mostrar la barra de herramientas")}</span>
+              </label>
+              <p className="modal-hint">
+                {t(
+                  "Al desactivarla se oculta la topbar; ajustes y documentación siguen accesibles con atajos o desde el menú de la bandeja.",
                 )}
               </p>
 

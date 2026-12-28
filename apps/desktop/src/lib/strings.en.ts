@@ -504,5 +504,14 @@ export const EN_STRINGS: Record<string, string> = {
   "El menú de la bandeja permite mostrar u ocultar la ventana, bloquear la bóveda y salir.":
     "The tray menu lets you show or hide the window, lock the vault and quit.",
   "Mostrar u ocultar la ventana": "Show or hide the window",
+  "Mostrar la barra de herramientas": "Show the toolbar",
+  "Al desactivarla se oculta la topbar; ajustes y documentación siguen accesibles con atajos o desde el menú de la bandeja.":
+    "When disabled the topbar is hidden; settings and documentation stay reachable via shortcuts or the tray menu.",
+  "Abrir ajustes": "Open settings",
+  "Abre la ventana de ajustes; útil con la barra de herramientas oculta.":
+    "Opens the settings window; useful with the toolbar hidden.",
+  "Abrir la documentación": "Open documentation",
+  "Abre el manual dentro de la app; útil con la barra oculta.":
+    "Opens the in-app manual; useful with the toolbar hidden.",
   "Salir": "Quit",
 };

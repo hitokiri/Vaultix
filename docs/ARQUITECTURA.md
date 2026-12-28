@@ -117,8 +117,9 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   acepta ids con prefijo `custom-`, `save` escribe pretty-print.
 - **`tray.rs`** — icono de la bandeja del sistema (feature `tray-icon` de Tauri) con
   menú mostrar/ocultar, bloquear la bóveda (reutiliza el evento
-  `system-session-lock`) y salir; best-effort, con `set_visible`/`set_menu` para el
-  ajuste `trayIcon` y el i18n; su estado en `AppState.tray`/`tray_active`.
+  `system-session-lock`), abrir ajustes y documentación (evento `tray-command`) y
+  salir; best-effort, con `set_visible`/`set_menu` para el ajuste `trayIcon` y el i18n;
+  su estado en `AppState.tray`/`tray_active`.
 
 ## 4. Frontend (src)
 

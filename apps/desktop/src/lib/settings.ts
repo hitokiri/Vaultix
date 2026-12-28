@@ -10,6 +10,8 @@ export interface Shortcuts {
   copyPassword: string;
   copyUsername: string;
   toggleFavorite: string;
+  openSettings: string;
+  openDocs: string;
 }
 
 export interface Settings {
@@ -25,6 +27,7 @@ export interface Settings {
   hideNotes: boolean;
   monospaceNotes: boolean;
   trayIcon: boolean;
+  showTopbar: boolean;
   passwordStrengthColor: boolean;
   minimizeOnClose: boolean;
   toolbarButtonStyle: ToolbarButtonStyle;
@@ -54,6 +57,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hideNotes: false,
   monospaceNotes: false,
   trayIcon: true,
+  showTopbar: true,
   passwordStrengthColor: true,
   minimizeOnClose: false,
   toolbarButtonStyle: "icons",
@@ -65,6 +69,8 @@ export const DEFAULT_SETTINGS: Settings = {
     copyPassword: "mod+shift+c", // NOSONAR — combinación de teclas por defecto, no una credencial
     copyUsername: "mod+shift+u",
     toggleFavorite: "mod+shift+f",
+    openSettings: "mod+,",
+    openDocs: "mod+shift+d",
   },
 };
 
@@ -146,6 +152,7 @@ function normalizeSettings(raw: unknown): Settings {
     hideNotes: bool(parsed.hideNotes, base.hideNotes),
     monospaceNotes: bool(parsed.monospaceNotes, base.monospaceNotes),
     trayIcon: bool(parsed.trayIcon, base.trayIcon),
+    showTopbar: bool(parsed.showTopbar, base.showTopbar),
     passwordStrengthColor: bool(parsed.passwordStrengthColor, base.passwordStrengthColor),
     minimizeOnClose: bool(parsed.minimizeOnClose, base.minimizeOnClose),
     toolbarButtonStyle: TOOLBAR_BUTTON_STYLES.includes(
@@ -161,6 +168,8 @@ function normalizeSettings(raw: unknown): Settings {
       copyPassword: combo(rawShortcuts.copyPassword, base.shortcuts.copyPassword),
       copyUsername: combo(rawShortcuts.copyUsername, base.shortcuts.copyUsername),
       toggleFavorite: combo(rawShortcuts.toggleFavorite, base.shortcuts.toggleFavorite),
+      openSettings: combo(rawShortcuts.openSettings, base.shortcuts.openSettings),
+      openDocs: combo(rawShortcuts.openDocs, base.shortcuts.openDocs),
     },
   };
 }

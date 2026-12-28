@@ -5,11 +5,16 @@ use tauri::{App, Emitter, Manager, Runtime};
 use crate::session_lock;
 use crate::state::AppState;
 
+/// Evento con el que el menú de la bandeja pide al frontend abrir un modal.
+pub const TRAY_COMMAND_EVENT: &str = "tray-command";
+
 /// Etiquetas del menú de la bandeja, ya traducidas por el frontend.
 pub struct TrayLabels {
     pub toggle: String,
     pub lock: String,
     pub quit: String,
+    pub settings: String,
+    pub docs: String,
 }
 
 pub fn default_labels() -> TrayLabels {
@@ -17,14 +22,20 @@ pub fn default_labels() -> TrayLabels {
         toggle: "Mostrar u ocultar Vaultix".to_string(),
         lock: "Bloquear la bóveda".to_string(),
         quit: "Salir".to_string(),
+        settings: "Ajustes".to_string(),
+        docs: "Documentación".to_string(),
     }
 }
 
 pub fn build_menu<R: Runtime, M: Manager<R>>(manager: &M, labels: &TrayLabels) -> tauri::Result<Menu<R>> {
     let show = MenuItemBuilder::with_id("toggle", &labels.toggle).build(manager)?;
     let lock = MenuItemBuilder::with_id("lock", &labels.lock).build(manager)?;
+    let settings = MenuItemBuilder::with_id("settings", &labels.settings).build(manager)?;
+    let docs = MenuItemBuilder::with_id("docs", &labels.docs).build(manager)?;
     let quit = MenuItemBuilder::with_id("quit", &labels.quit).build(manager)?;
-    MenuBuilder::new(manager).items(&[&show, &lock, &quit]).build()
+    MenuBuilder::new(manager)
+        .items(&[&show, &lock, &settings, &docs, &quit])
+        .build()
 }
 
 /// Construye el icono de la bandeja del sistema con su menú.
@@ -39,6 +50,12 @@ pub fn spawn(app: &App) -> tauri::Result<()> {
             "toggle" => toggle_window(app),
             "lock" => {
                 let _ = app.emit(session_lock::SESSION_LOCK_EVENT, serde_json::json!({ "locked": true }));
+            }
+            "settings" => {
+                let _ = app.emit(TRAY_COMMAND_EVENT, serde_json::json!({ "action": "settings" }));
+            }
+            "docs" => {
+                let _ = app.emit(TRAY_COMMAND_EVENT, serde_json::json!({ "action": "docs" }));
             }
             "quit" => {
                 if let Some(window) = app.get_webview_window("main") {

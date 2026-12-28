@@ -163,6 +163,8 @@ export function traySetMenu(labels: {
   main: string;
   lock: string;
   quit: string;
+  settings: string;
+  docs: string;
 }): Promise<void> {
   return invoke("tray_set_menu", labels);
 }

@@ -242,7 +242,8 @@ Opened from the topbar gear. Five tabs:
 ![Settings Shortcuts tab](img/en-settings-shortcuts.png)
 
 - **Search in the vault** (`Ctrl/Cmd+K`) and **Lock the vault** (`Ctrl/Cmd+Shift+L`)
-  work anywhere in the app.
+  work anywhere in the app. **Open settings** (`Ctrl/Cmd+,`) and **Open documentation**
+  (`Ctrl/Cmd+Shift+D`) also work anywhere and come in handy with the toolbar hidden.
 - On the selected entry: **New entry** (`Ctrl/Cmd+N`), **Delete the selected entry**
   (`Ctrl/Cmd+Shift+Backspace`), **Copy the password** (`Ctrl/Cmd+Shift+C`), **Copy the
   username** (`Ctrl/Cmd+Shift+U`) and **Toggle favorite** (`Ctrl/Cmd+Shift+F`). These
@@ -273,7 +274,9 @@ Opened from the topbar gear. Five tabs:
 - **Minimize instead of exiting when the window is closed:** closing the window hides
   the app instead of quitting it (off by default).
 - **Show the system tray icon:** enables or disables the tray icon (its menu shows or
-  hides the window, locks the vault and quits).
+  hides the window, locks the vault, opens settings and documentation, and quits).
+- **Show the toolbar:** unchecking it hides the topbar; settings and documentation stay
+  reachable with the `Ctrl/Cmd+,` and `Ctrl/Cmd+Shift+D` shortcuts or from the tray menu.
 - **Reset settings to default…:** restores every setting to its initial value (asks
   for confirmation before applying).
 
@@ -281,8 +284,9 @@ KeePassXC options that don't apply or come later: toolbar movability (the Vaulti
 topbar is fixed), menubar (Vaultix has none), Auto-Type, browser integration, KeeShare,
 SSH agent and Secret Service (full Phase 2/3 features).
 
-**System tray:** Vaultix shows a tray icon with three actions: show or hide the
-window, lock the vault, and quit. When an entry's double-click action is "open in
+**System tray:** Vaultix shows a tray icon with five actions: show or hide the
+window, lock the vault, open settings, open documentation, and quit. When an entry's
+double-click action is "open in
 browser", the window hides to the tray after opening the link, whenever the desktop
 environment provides a tray. The menu is translated along with the interface language,
 and the icon can be disabled in Settings → Interface.
