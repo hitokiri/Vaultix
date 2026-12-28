@@ -6,7 +6,7 @@ use keepass::{config::KdfConfig, db::EntryId};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
-use vaultix_core::{KdfParams, MasterKey, Vault};
+use vaultix_core::{KdfParams, MasterKey, PasskeySidecar, Vault, VaultSecret};
 
 use crate::backup::{self, BackupSettings};
 use crate::mapping::{EntryWrite, RpcEntry, apply_write, entries_to_rpc, entry_to_rpc};
@@ -65,6 +65,25 @@ fn build_master_key(
         _ => MasterKey::from_files(Some(password), path),
     };
     result.map_err(|error| error.to_string())
+}
+
+/// Reconstruye el `VaultSecret` a partir de los mismos insumos con los que se
+/// construye la `MasterKey`, para que el enrolado de passkeys envuelva las
+/// credenciales efectivas (keyfile hexadecimal ya decodificado).
+fn vault_secret_from_inputs(
+    password: &str,
+    keyfile: Option<&str>,
+    keyfile_format: Option<&str>,
+) -> Result<VaultSecret, String> {
+    let keyfile_bytes = match (keyfile, keyfile_format) {
+        (Some(path), Some("hex")) => {
+            let raw = std::fs::read(Path::new(path)).map_err(|error| error.to_string())?;
+            Some(vaultix_core::keys::decode_hex_keyfile(&raw).map_err(|error| error.to_string())?)
+        }
+        (Some(path), _) => Some(std::fs::read(Path::new(path)).map_err(|error| error.to_string())?),
+        (None, _) => None,
+    };
+    Ok(VaultSecret::new(Some(password), keyfile_bytes.as_deref()))
 }
 
 fn recent_store(app: &AppHandle) -> Option<PathBuf> {
@@ -161,6 +180,8 @@ pub async fn vault_open(
 ) -> CommandResult<VaultInfo> {
     // El KDF (Argon2id) y el parseo del KDBX son bloquantos: se ejecutan en el
     // blocking pool para no starvar los workers del runtime async de Tauri.
+    let secret =
+        vault_secret_from_inputs(&password, keyfile.as_deref(), keyfile_format.as_deref())?;
     let open_path = path.clone();
     let vault = tauri::async_runtime::spawn_blocking(move || {
         let key = build_master_key(&password, keyfile, keyfile_format)?;
@@ -171,7 +192,7 @@ pub async fn vault_open(
 
     let mut session = lock_session(&state)?;
     let info = vault_info(&vault);
-    *session = Some(Session { vault });
+    *session = Some(Session { vault, secret });
 
     record_recent(&app, &path);
     state.watcher.set_path(Path::new(&path));
@@ -188,6 +209,8 @@ pub async fn vault_create(
     keyfile_format: Option<String>,
 ) -> CommandResult<VaultInfo> {
     let create_path = path.clone();
+    let secret =
+        vault_secret_from_inputs(&password, keyfile.as_deref(), keyfile_format.as_deref())?;
     let vault = tauri::async_runtime::spawn_blocking(move || -> CommandResult<Vault> {
         let key = build_master_key(&password, keyfile, keyfile_format)?;
         let target = PathBuf::from(&create_path);
@@ -201,7 +224,7 @@ pub async fn vault_create(
 
     let mut session = lock_session(&state)?;
     let info = vault_info(&vault);
-    *session = Some(Session { vault });
+    *session = Some(Session { vault, secret });
 
     record_recent(&app, &path);
     state.watcher.set_path(Path::new(&path));
@@ -250,9 +273,10 @@ pub async fn vault_transform_kdf(
         return Err("el paralelismo debe estar entre 1 y 64".to_string());
     }
 
-    let mut vault = {
+    let (secret, mut vault) = {
         let mut session = lock_session(&state)?;
-        session.take().ok_or_else(|| NO_SESSION.to_string())?.vault
+        let taken = session.take().ok_or_else(|| NO_SESSION.to_string())?;
+        (taken.secret, taken.vault)
     };
     let path = vault.path().to_path_buf();
     state.watcher.clear();
@@ -281,7 +305,7 @@ pub async fn vault_transform_kdf(
     .map_err(|_| STATE_POISONED.to_string())?;
 
     let mut restored = lock_session(&state)?;
-    *restored = Some(Session { vault });
+    *restored = Some(Session { vault, secret });
     state.watcher.set_path(&path);
     outcome?;
     let restored = restored.as_ref().ok_or_else(|| NO_SESSION.to_string())?;
@@ -644,6 +668,78 @@ pub async fn vault_import(
         path,
         entries: count,
     })
+}
+
+/// Passkey enrolada, para la UI de ajustes.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PasskeyInfo {
+    pub credential_id: String,
+}
+
+/// Arranca el enrolado de una passkey (requiere la bóveda abierta) y devuelve
+/// la URL del navegador del sistema para la ceremonia WebAuthn.
+#[tauri::command]
+pub async fn passkey_enroll_start(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> CommandResult<String> {
+    crate::passkey_server::start_enroll(&app, &state)
+}
+
+/// Arranca el desbloqueo con passkey de un vault y devuelve la URL del
+/// navegador del sistema para la ceremonia WebAuthn.
+#[tauri::command]
+pub async fn passkey_unlock_start(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    vault_path: String,
+) -> CommandResult<String> {
+    crate::passkey_server::start_unlock(&app, &state, Path::new(&vault_path))
+}
+
+/// Cancela el flujo WebAuthn en curso (el servidor loopback se cierra).
+#[tauri::command]
+pub async fn passkey_cancel(state: State<'_, AppState>) -> CommandResult<()> {
+    state
+        .passkey_cancel
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    Ok(())
+}
+
+/// Lista las passkeys enroladas de un vault (sidecar ausente → lista vacía).
+#[tauri::command]
+pub async fn passkey_list(vault_path: String) -> CommandResult<Vec<PasskeyInfo>> {
+    let path = PasskeySidecar::sidecar_path(Path::new(&vault_path));
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let sidecar = PasskeySidecar::load(&path).map_err(|error| error.to_string())?;
+    Ok(sidecar
+        .credentials
+        .iter()
+        .map(|record| PasskeyInfo {
+            credential_id: record.credential_id.clone(),
+        })
+        .collect())
+}
+
+/// Revoca una passkey; si no queda ninguna, elimina el sidecar.
+#[tauri::command]
+pub async fn passkey_revoke(vault_path: String, credential_id: String) -> CommandResult<()> {
+    let path = PasskeySidecar::sidecar_path(Path::new(&vault_path));
+    if !path.exists() {
+        return Ok(());
+    }
+    let mut sidecar = PasskeySidecar::load(&path).map_err(|error| error.to_string())?;
+    if sidecar.revoke(&credential_id) {
+        if sidecar.credentials.is_empty() {
+            std::fs::remove_file(&path).map_err(|error| error.to_string())?;
+        } else {
+            sidecar.save(&path).map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]

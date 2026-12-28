@@ -44,6 +44,7 @@ interface LockScreenProps {
   vaultName: string;
   onUnlock: () => void;
   onRealUnlock?: (options: RealUnlockOptions) => Promise<string | null>;
+  onPasskeyUnlock?: (path: string) => Promise<string | null>;
 }
 
 type UnlockMethod = "password" | "yubikey" | "passkey";
@@ -52,7 +53,7 @@ function baseName(path: string): string {
   return path.split("/").pop() ?? path;
 }
 
-export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProps) {
+export function LockScreen({ vaultName, onUnlock, onRealUnlock, onPasskeyUnlock }: LockScreenProps) {
   const { t } = useI18n();
   const [files, setFiles] = useState<VaultFile[]>([]);
   const [activeFile, setActiveFile] = useState<VaultFile | null>(null);
@@ -213,6 +214,26 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
         ? t("El desbloqueo con YubiKey se habilita en una fase posterior.")
         : t("El desbloqueo con passkey se habilita en una fase posterior."),
     );
+  }
+
+  async function handlePasskeyUnlock() {
+    if (!activeFile) {
+      setStatus(t("Elegí una base KDBX primero."));
+      return;
+    }
+    if (!onPasskeyUnlock) {
+      handleHardwareHint("passkey");
+      return;
+    }
+    setBusy(true);
+    setStatus(null);
+    const error = await onPasskeyUnlock(activeFile.path);
+    setBusy(false);
+    if (error) {
+      setStatus(error);
+      return;
+    }
+    onUnlock();
   }
 
   return (
@@ -428,10 +449,15 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
               <button
                 type="button"
                 className="primary-button lock-submit"
-                onClick={() => handleHardwareHint("passkey")}
+                disabled={busy}
+                onClick={() => void handlePasskeyUnlock()}
               >
-                <QrCode size={16} aria-hidden="true" />
-                {t("Usar passkey del teléfono")}
+                {busy ? (
+                  <Loader2 size={17} className="spin" aria-hidden="true" />
+                ) : (
+                  <QrCode size={16} aria-hidden="true" />
+                )}
+                {busy ? t("Esperando el passkey…") : t("Usar passkey del teléfono")}
               </button>
             </div>
           ) : null}

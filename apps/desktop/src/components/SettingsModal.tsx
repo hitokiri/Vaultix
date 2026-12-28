@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { KeyRound, X } from "lucide-react";
+import { Fingerprint, KeyRound, Trash2, X } from "lucide-react";
 import { sshAgentStart, sshAgentStatus, sshAgentStop, type AgentStatus } from "../lib/tauri";
+import type { PasskeyInfo } from "../lib/tauri";
 import { useI18n, type Language } from "../lib/i18n";
 import { useTheme, type Theme } from "../lib/theme";
 import {
@@ -68,6 +69,9 @@ interface SettingsModalProps {
   onIdleLockChange: (minutes: number) => void;
   onExport: (format: "csv" | "json") => void;
   onImport: (format: "csv" | "json") => void;
+  passkeys: PasskeyInfo[];
+  onEnrollPasskey: () => void;
+  onRevokePasskey: (credentialId: string) => void;
 }
 
 export function SettingsModal({
@@ -78,6 +82,9 @@ export function SettingsModal({
   onIdleLockChange,
   onExport,
   onImport,
+  passkeys,
+  onEnrollPasskey,
+  onRevokePasskey,
 }: SettingsModalProps) {
   const { t, lang, setLanguage } = useI18n();
   const { theme, setTheme } = useTheme();
@@ -602,6 +609,40 @@ export function SettingsModal({
               <p className="modal-hint">
                 {t("Detección disponible en Linux, macOS y Windows.")}
               </p>
+
+              <div className="ssh-agent-block passkey-block">
+                <strong>{t("Passkeys de la bóveda")}</strong>
+                <p className="modal-hint">
+                  {t("Una passkey con la extensión PRF puede desbloquear esta bóveda: desenvuelve la contraseña o el keyfile con AES-256-GCM usando una clave derivada del autenticador. Registrala desde el navegador del sistema con un autenticador compatible (teléfono, Windows Hello, Touch ID).")}
+                </p>
+                {passkeys.length === 0 ? (
+                  <p className="modal-hint">
+                    {t("Esta bóveda todavía no tiene passkeys registradas.")}
+                  </p>
+                ) : (
+                  <ul className="passkey-list">
+                    {passkeys.map((passkey) => (
+                      <li key={passkey.credentialId} className="passkey-row">
+                        <Fingerprint size={15} aria-hidden="true" />
+                        <code>{`${passkey.credentialId.slice(0, 12)}…`}</code>
+                        <button
+                          type="button"
+                          className="lock-link subtle"
+                          onClick={() => onRevokePasskey(passkey.credentialId)}
+                          aria-label={t("Quitar passkey")}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                          {t("Quitar")}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <button type="button" className="ghost-button" onClick={onEnrollPasskey}>
+                  <Fingerprint size={15} aria-hidden="true" />
+                  {t("Registrar passkey…")}
+                </button>
+              </div>
 
               <div className="ssh-agent-block">
                 <p className="ssh-agent-status">

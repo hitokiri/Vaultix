@@ -255,6 +255,20 @@ Lotes entregados después de cerrar la Fase 1 (commits en `main`):
   guardan; el frontend elige archivo con `@tauri-apps/plugin-dialog` y recarga la
   lista tras importar. 7 tests de Rust y 1 de componente.
 
+- **Passkey WebAuthn PRF (v1):** desbloqueo y enrolado de la bóveda con passkeys del
+  sistema. `vaultix-core::passkey.rs` define el formato del sidecar
+  (`<vault>.vaultix`: versión, UUID de bóveda, sal PRF compartida y credenciales
+  envueltas) y la cripto: la salida PRF del autenticador deriva una clave
+  HKDF-SHA256 que envuelve `VaultSecret` (contraseña + keyfile) con AES-256-GCM, con
+  AAD ligado al UUID de la bóveda y al id de credencial. `passkey_server.rs` corre un
+  servidor HTTP loopback efímero (token de un solo uso, chequeo de `Origin`, timeout
+  180 s) que sirve la página de la ceremonia y orquesta `webauthn-rs` 0.6 (registro y
+  authentication con `extensions.prf.eval`); el frontend abre el navegador del
+  sistema, espera los eventos `passkey-enroll-done`/`passkey-unlock-done` y la
+  pantalla de bloqueo desbloquea real con el método Passkey (YubiKey sigue simulado).
+  Ajustes → Seguridad lista/quita passkeys y registra nuevas. 5 comandos nuevos (35
+  en total), 10 tests de Rust y 3 de componente.
+
 Notas para fases futuras: el costo del KDF en bóvedas existentes queda fijado por el header (un
 re-cifrado con otros parámetros sería la palanca); el autoguardado y los backups rotativos están
 en §10 (oleada 2).

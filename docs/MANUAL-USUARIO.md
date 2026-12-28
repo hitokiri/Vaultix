@@ -79,8 +79,10 @@ Para desbloquear necesitas:
 Si te equivocas, Vaultix indica que la contraseña o el keyfile no son correctos; la
 bóveda nunca se abre a medias.
 
-> **YubiKey y passkey del teléfono** aparecen en la pantalla de bloqueo como métodos
-> simulados: forman parte de la Fase 2 y aún no desbloquean bóvedas reales.
+> **Passkey del teléfono:** método real (WebAuthn con extensión PRF); se registra en
+> Ajustes → Seguridad y desbloquea la bóveda sin contraseña maestra (ver «Passkeys de
+> la bóveda» en la sección Seguridad). **YubiKey** sigue siendo un método simulado:
+> forma parte de la Fase 2 y aún no desbloquea bóvedas reales.
 
 ### Recordar la contraseña en el keychain del sistema
 
@@ -392,6 +394,35 @@ Los parámetros de Argon2id quedan fijados en el archivo al crearlo. Desde
 
 Los parámetros viajan en el propio archivo, así que KeePassXC y KeePassDX siguen
 pudiendo abrirlo.
+
+### Passkeys de la bóveda (desbloqueo con WebAuthn PRF)
+
+Además de la contraseña maestra, la bóveda puede desbloquearse con una **passkey del
+sistema** (teléfono con código QR, Windows Hello, Touch ID…):
+
+1. Con la bóveda abierta, andá a **Ajustes → Seguridad → Passkeys de la bóveda** y
+   pulsá **«Registrar passkey…»**. Se abre el navegador del sistema con la ceremonia
+   WebAuthn; el autenticador debe soportar la **extensión PRF** (passkeys recientes de
+   teléfono y de plataforma).
+2. Vaultix pide al autenticador una salida PRF y con ella deriva una clave
+   (HKDF-SHA256) que **envuelve con AES-256-GCM la contraseña maestra y el keyfile**
+   de la bóveda. El blob queda en un sidecar `<archivo>.vaultix` junto al `.kdbx`,
+   ligado al UUID de la bóveda y a la credencial (AAD); sin el sidecar y la salida PRF
+   correcta, el blob es ilegible.
+3. Para desbloquear, en la pantalla de bloqueo elegí el método **Passkey** y pulsá
+   **«Usar passkey del teléfono»**: se abre el navegador, el autenticador devuelve la
+   salida PRF, Vaultix desenvuelve la credencial y abre la bóveda.
+4. **Quitar** elimina una passkey del sidecar; al revocar la última, el sidecar se
+   borra.
+
+Notas:
+
+- La passkey **no reemplaza** a la contraseña maestra: la protege. Si perdés el acceso
+  a la passkey, seguís pudiendo abrir la bóveda con contraseña o keyfile.
+- Cada bóveda tiene su propia sal PRF y sus propias passkeys; el sidecar es por
+  archivo `.kdbx`.
+- Se usa el navegador del sistema (no la webview embebida) porque es el único con
+  acceso aislado al autenticador del sistema.
 
 ### Cambios externos del archivo
 

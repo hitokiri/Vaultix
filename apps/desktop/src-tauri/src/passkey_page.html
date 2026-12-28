@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Vaultix — Passkey</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        background: #0f1115;
+        color: #e6e6e6;
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+        margin: 0;
+      }
+      .card {
+        max-width: 440px;
+        padding: 32px;
+        border: 1px solid #2a2f3a;
+        border-radius: 12px;
+        background: #161a22;
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0 0 12px;
+      }
+      p {
+        color: #9aa3b2;
+        font-size: 14px;
+        line-height: 1.5;
+        margin: 0;
+      }
+      .ok {
+        color: #4caf7d;
+      }
+      .err {
+        color: #e05c5c;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1 id="title">Vaultix</h1>
+      <p id="status">Preparando la ceremonia…</p>
+    </main>
+    <script src="/page.js"></script>
+  </body>
+</html>

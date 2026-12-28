@@ -16,6 +16,10 @@ import {
   autoType,
   exportVault,
   importVault,
+  passkeyEnrollStart,
+  passkeyList,
+  passkeyRevoke,
+  passkeyUnlockStart,
   pickTransferFile,
   sshAgentStop,
   trayActive,
@@ -26,7 +30,8 @@ import {
   vaultOpen,
   wifiConnect,
 } from "./lib/tauri";
-import type { RpcEntry } from "./lib/tauri";
+import type { PasskeyDone, PasskeyInfo, RpcEntry } from "./lib/tauri";
+import { PASSKEY_ENROLL_EVENT, PASSKEY_UNLOCK_EVENT } from "./lib/tauri";
 import { entryToWrites, mapRpcEntry, mapRpcEntries } from "./lib/vaultMapping";
 import { checkForUpdate, installUpdate, openReleasePage, restartApp } from "./lib/updater";
 import type { Update, UpdateProgress } from "./lib/updater";
@@ -95,6 +100,9 @@ export default function App() {
   const showToolbarLabels = settings.toolbarButtonStyle === "icons-text";
   const [customTemplates, setCustomTemplates] = useState<Template[]>([]);
   const [showSettings, setShowSettings] = useState(false);
+  const [vaultPath, setVaultPath] = useState<string | null>(null);
+  const [passkeys, setPasskeys] = useState<PasskeyInfo[]>([]);
+  const passkeyWaiter = useRef<((payload: PasskeyDone) => void) | null>(null);
   const [showDocs, setShowDocs] = useState(false);
   const [showAutoType, setShowAutoType] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -268,6 +276,32 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    const unlistens: Array<Promise<() => void>> = [
+      listen<PasskeyDone>(PASSKEY_ENROLL_EVENT, (event) => {
+        if (!cancelled) passkeyWaiter.current?.(event.payload);
+      }),
+      listen<PasskeyDone>(PASSKEY_UNLOCK_EVENT, (event) => {
+        if (!cancelled) passkeyWaiter.current?.(event.payload);
+      }),
+    ];
+    const fns: Array<() => void> = [];
+    void Promise.all(unlistens).then((list) => {
+      if (cancelled) list.forEach((fn) => fn());
+      else fns.push(...list);
+    });
+    return () => {
+      cancelled = true;
+      fns.forEach((fn) => fn());
+    };
+  }, []);
+
+  useEffect(() => {
+    if (showSettings && vaultPath) void refreshPasskeys(vaultPath);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showSettings, vaultPath]);
+
+  useEffect(() => {
     document.documentElement.dataset.fontSize = settings.fontSize;
   }, [settings.fontSize]);
 
@@ -414,6 +448,8 @@ export default function App() {
       const info = options.create
         ? await vaultCreate(options.path, options.password, options.keyfile, options.keyfileFormat)
         : await vaultOpen(options.path, options.password, options.keyfile, options.keyfileFormat);
+      setVaultPath(info.path);
+      void refreshPasskeys(info.path);
       const entries = await entriesList();
       setVault({
         name: info.name,
@@ -438,7 +474,82 @@ export default function App() {
     } catch {
       // cerrar la sesión falló; bloqueamos igual
     }
+    setVaultPath(null);
+    setPasskeys([]);
     setLocked(true);
+  }
+
+  async function refreshPasskeys(path: string) {
+    try {
+      setPasskeys(await passkeyList(path));
+    } catch {
+      setPasskeys([]);
+    }
+  }
+
+  function waitPasskeyDone(): Promise<PasskeyDone> {
+    return new Promise((resolve) => {
+      passkeyWaiter.current = resolve;
+    });
+  }
+
+  async function handlePasskeyUnlock(path: string): Promise<string | null> {
+    try {
+      const url = await passkeyUnlockStart(path);
+      await openExternalUrl(url);
+      const result = await waitPasskeyDone();
+      passkeyWaiter.current = null;
+      if (!result.ok) {
+        return result.error ?? t("No se pudo desbloquear con passkey.");
+      }
+      const entries = await entriesList();
+      setVault({
+        name: result.vaultName ?? "",
+        entries: mapRpcEntries(entries),
+        templates: [...BUILTIN_TEMPLATES, ...customTemplates],
+      });
+      setSelectedCategory("all");
+      setSelectedTag(null);
+      setSearch("");
+      setSelectedId(entries[0]?.id ?? null);
+      setVaultPath(path);
+      void refreshPasskeys(path);
+      if (settings.minimizeAfterUnlock) minimizeWindow();
+      return null;
+    } catch (error) {
+      passkeyWaiter.current = null;
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  async function handleEnrollPasskey() {
+    if (!vaultPath) return;
+    try {
+      const url = await passkeyEnrollStart();
+      await openExternalUrl(url);
+      const result = await waitPasskeyDone();
+      passkeyWaiter.current = null;
+      if (!result.ok) {
+        showToast(result.error ?? t("No se pudo registrar la passkey."), "info");
+        return;
+      }
+      showToast(t("Passkey registrada."));
+      await refreshPasskeys(vaultPath);
+    } catch {
+      passkeyWaiter.current = null;
+      showToast(t("No se pudo registrar la passkey."), "info");
+    }
+  }
+
+  async function handleRevokePasskey(credentialId: string) {
+    if (!vaultPath) return;
+    try {
+      await passkeyRevoke(vaultPath, credentialId);
+      setPasskeys(await passkeyList(vaultPath));
+      showToast(t("Passkey eliminada."), "info");
+    } catch {
+      showToast(t("No se pudo eliminar la passkey."), "info");
+    }
   }
 
   async function handleConnectWifi(entry: VaultEntry): Promise<string | null> {
@@ -681,6 +792,7 @@ export default function App() {
         vaultName={vault.name}
         onUnlock={() => setLocked(false)}
         onRealUnlock={handleRealUnlock}
+        onPasskeyUnlock={handlePasskeyUnlock}
       />
     );
   }
@@ -871,6 +983,9 @@ export default function App() {
           onIdleLockChange={handleIdleLockChange}
           onExport={(format) => void handleTransfer("export", format)}
           onImport={(format) => void handleTransfer("import", format)}
+          passkeys={passkeys}
+          onEnrollPasskey={() => void handleEnrollPasskey()}
+          onRevokePasskey={(credentialId) => void handleRevokePasskey(credentialId)}
         />
       ) : null}
 

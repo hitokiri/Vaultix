@@ -5,6 +5,7 @@ import { SettingsModal } from "./SettingsModal";
 import { DEFAULT_SETTINGS, SETTINGS_KEY } from "../lib/settings";
 import type { Settings } from "../lib/settings";
 import { backupSettingsGet, backupSettingsSet, vaultKdfInfo, vaultTransformKdf } from "../lib/tauri";
+import type { PasskeyInfo } from "../lib/tauri";
 
 vi.mock("../lib/tauri", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/tauri")>();
@@ -17,7 +18,14 @@ vi.mock("../lib/tauri", async (importOriginal) => {
   };
 });
 
-function renderModal(settings: Settings = DEFAULT_SETTINGS, onChange = vi.fn(), onClose = vi.fn()) {
+function renderModal(
+  settings: Settings = DEFAULT_SETTINGS,
+  onChange = vi.fn(),
+  onClose = vi.fn(),
+  passkeys: PasskeyInfo[] = [],
+  onEnrollPasskey = vi.fn(),
+  onRevokePasskey = vi.fn(),
+) {
   const onIdleLockChange = vi.fn();
   const onExport = vi.fn();
   const onImport = vi.fn();
@@ -30,9 +38,12 @@ function renderModal(settings: Settings = DEFAULT_SETTINGS, onChange = vi.fn(), 
       onIdleLockChange={onIdleLockChange}
       onExport={onExport}
       onImport={onImport}
+      passkeys={passkeys}
+      onEnrollPasskey={onEnrollPasskey}
+      onRevokePasskey={onRevokePasskey}
     />,
   );
-  return { onChange, onClose, onIdleLockChange, onExport, onImport };
+  return { onChange, onClose, onIdleLockChange, onExport, onImport, onEnrollPasskey, onRevokePasskey };
 }
 
 beforeEach(() => {
@@ -313,5 +324,27 @@ describe("SettingsModal", () => {
     expect(onImport).toHaveBeenCalledWith("csv");
     fireEvent.click(screen.getByRole("button", { name: "Importar JSON" }));
     expect(onImport).toHaveBeenCalledWith("json");
+  });
+
+  it("muestra el estado vacío de passkeys y permite registrar una", () => {
+    const { onEnrollPasskey } = renderModal();
+    fireEvent.click(screen.getByRole("tab", { name: "Seguridad" }));
+
+    expect(
+      screen.getByText("Esta bóveda todavía no tiene passkeys registradas."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Registrar passkey…" }));
+    expect(onEnrollPasskey).toHaveBeenCalled();
+  });
+
+  it("lista las passkeys enroladas y permite quitarlas", () => {
+    const { onRevokePasskey } = renderModal(DEFAULT_SETTINGS, vi.fn(), vi.fn(), [
+      { credentialId: "abc123xyz789-long" },
+    ]);
+    fireEvent.click(screen.getByRole("tab", { name: "Seguridad" }));
+
+    expect(screen.getByText("abc123xyz789…")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Quitar passkey" }));
+    expect(onRevokePasskey).toHaveBeenCalledWith("abc123xyz789-long");
   });
 });

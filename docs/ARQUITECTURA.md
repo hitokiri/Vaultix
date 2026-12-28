@@ -43,7 +43,9 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
 ```
 
 - **`crates/vaultix-core`** — núcleo sin UI ni Tauri: `vault.rs` (`Vault`,
-  `KdfParams`), `keys.rs` (`KeySource`, `MasterKey`), `error.rs` (`CoreError`).
+  `KdfParams`), `keys.rs` (`KeySource`, `MasterKey`), `passkey.rs` (`VaultSecret`,
+  `PasskeySidecar`, envoltura AES-256-GCM con clave HKDF-SHA256 derivada de la salida
+  PRF de WebAuthn), `error.rs` (`CoreError`).
   Tests: `roundtrip.rs`, `error_matrix.rs`, `large_vault.rs`,
   `real_vault_probe.rs`.
 - **`apps/desktop/src-tauri`** — la app: `commands.rs` (RPC), `mapping.rs`
@@ -67,7 +69,7 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   hotkey global de Auto-Type (`CommandOrControl+Alt+A`, best-effort: si el SO lo
   rechaza la app sigue funcionando), y construye el icono de la bandeja del sistema
   (`tray.rs`, best-effort: sin bandeja disponible la app sigue solo con ventana).
-- `invoke_handler` registra los 30 comandos de la tabla siguiente.
+- `invoke_handler` registra los 35 comandos de la tabla siguiente.
 
 ### 3.2 Comandos Tauri (RPC frontend ↔ backend)
 
@@ -93,6 +95,11 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
 | `auto_type` | Auto-Type (v1): tras 700 ms lee `username`/`user` + `password` de la entrada y las inyecta en la ventana enfocada; errores por el evento `auto-type-error`. |
 | `vault_export` | Exporta la bóveda abierta a JSON (`RpcEntry` completo) o CSV KeePassXC (`Title,Username,Password,URL,Notes`) en la ruta elegida. |
 | `vault_import` | Importa JSON o CSV a payloads `EntryWrite`, los añade en la raíz, hace backup y guarda; devuelve `{ format, path, entries }`. |
+| `passkey_enroll_start` | Arranca la ceremonia WebAuthn de registro (passkey_server loopback) con la sesión abierta; devuelve la URL local a abrir en el navegador del sistema. |
+| `passkey_unlock_start` | Arranca la ceremonia de authentication contra el sidecar `<vault>.vaultix`; la salida PRF desenvuelve `VaultSecret` y abre la bóveda. |
+| `passkey_cancel` | Marca la cancelación del flujo en curso (`AppState.passkey_cancel`); el servidor la aborta y emite el evento con error. |
+| `passkey_list` | Lista las credenciales del sidecar (`credentialId`); sidecar ausente → lista vacía. |
+| `passkey_revoke` | Elimina una credencial del sidecar; si no queda ninguna, borra el sidecar. |
 
 ### 3.3 Eventos Tauri (backend → frontend)
 
@@ -100,6 +107,8 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
 | --- | --- | --- |
 | `vault-file-changed` | `file_watch.rs` (poll de mtime cada 2 s; los guardados propios se absorben con `note_saved`) | `lib/vaultFileChange.ts` → toast |
 | `system-session-lock` | `session_lock.rs` (Linux: sondea `LockedHint` de logind vía D-Bus cada 2 s; macOS: notificaciones distribuidas `com.apple.screenIsLocked/Unlocked`; Windows: notificaciones WTS de sesión en una ventana oculta) | `lib/sessionLock.ts` → mismo `handleLock` del timeout |
+| `passkey-enroll-done` | `passkey_server.rs` (fin de la ceremonia de registro: `{ ok, error?, vaultName?, entryCount? }`) | `App.tsx` → toast + refresh de la lista de passkeys |
+| `passkey-unlock-done` | `passkey_server.rs` (fin de la ceremonia de desbloqueo, mismo payload) | `App.tsx` → resuelve la espera del flujo y abre la bóveda |
 
 ### 3.4 Módulos de apoyo
 
@@ -139,6 +148,15 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   comas/comillas/saltos) y `json_to_entries`/`csv_to_entries` (plantilla `login` por
   defecto, columna `Title` obligatoria en CSV, filas sin título se ignoran). Los
   comandos `vault_export`/`vault_import` solo mueven bytes y persisten.
+- **`passkey_server.rs`** — desbloqueo/enrolado con passkey (WebAuthn PRF): servidor
+  HTTP loopback efímero (127.0.0.1, puerto aleatorio, token de un solo uso, chequeo de
+  `Origin`, timeout de 180 s) que sirve la página de la ceremonia
+  (`passkey_page.html`/`passkey_page.js`, CSP estricta) y orquesta `webauthn-rs` 0.6
+  (registro/authentication con `extensions.prf.eval`). La salida PRF viaja por
+  `vaultix-core::passkey`: HKDF-SHA256 → AES-256-GCM sobre `VaultSecret` (contraseña +
+  keyfile) con AAD ligado a UUID de bóveda + credencial; el blob vive en el sidecar
+  `<vault>.vaultix`. Emite `passkey-enroll-done`/`passkey-unlock-done`;
+  `passkey_cancel` aborta el flujo en curso.
 
 ## 4. Frontend (src)
 

@@ -77,8 +77,10 @@ To unlock you need:
 If something is wrong, Vaultix reports that the password or keyfile is incorrect; the
 vault never opens half-way.
 
-> **YubiKey and phone passkey** appear on the lock screen as simulated methods: they
-> belong to Phase 2 and do not unlock real vaults yet.
+> **Phone passkey:** real unlock method (WebAuthn with the PRF extension); enroll it
+> in Settings → Security and it unlocks the vault without the master password (see
+> "Vault passkeys" in the Security section). **YubiKey** is still a simulated method:
+> it belongs to Phase 2 and does not unlock real vaults yet.
 
 ### Remember the password in the system keychain
 
@@ -376,6 +378,35 @@ MiB of memory, parallelism) without changing your password:
 
 The parameters travel inside the file itself, so KeePassXC and KeePassDX can still
 open it.
+
+### Vault passkeys (WebAuthn PRF unlock)
+
+Besides the master password, the vault can be unlocked with a **system passkey**
+(phone with QR code, Windows Hello, Touch ID…):
+
+1. With the vault open, go to **Settings → Security → Vault passkeys** and press
+   **«Enroll passkey…»**. The system browser opens with the WebAuthn ceremony; the
+   authenticator must support the **PRF extension** (recent phone and platform
+   passkeys do).
+2. Vaultix asks the authenticator for a PRF output and derives a key from it
+   (HKDF-SHA256) that **wraps the master password and keyfile with AES-256-GCM**. The
+   blob lives in a sidecar `<file>.vaultix` next to the `.kdbx`, bound to the vault
+   UUID and the credential (AAD); without the sidecar and the correct PRF output the
+   blob is unreadable.
+3. To unlock, pick the **Passkey** method on the lock screen and press **"Use phone
+   passkey"**: the browser opens, the authenticator returns the PRF output, Vaultix
+   unwraps the credential and opens the vault.
+4. **Remove** deletes a passkey from the sidecar; revoking the last one deletes the
+   sidecar.
+
+Notes:
+
+- The passkey does **not replace** the master password: it protects it. If you lose
+  access to the passkey, you can still open the vault with password or keyfile.
+- Each vault has its own PRF salt and its own passkeys; the sidecar is per `.kdbx`
+  file.
+- The system browser is used (not the embedded webview) because it is the only one
+  with isolated access to the system authenticator.
 
 ### External file changes
 

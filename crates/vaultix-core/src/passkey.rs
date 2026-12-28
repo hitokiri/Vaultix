@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use base64::Engine;
-use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use base64::engine::general_purpose::STANDARD;
 use hkdf::Hkdf;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
@@ -33,7 +33,7 @@ fn passkey_error(message: impl Into<String>) -> CoreError {
 }
 
 /// Credenciales que abren el KDBX, listas para ser envueltas por una passkey.
-#[derive(Zeroize, ZeroizeOnDrop)]
+#[derive(Debug, Clone, Zeroize, ZeroizeOnDrop)]
 pub struct VaultSecret {
     password: Option<Vec<u8>>,
     keyfile: Option<Vec<u8>>,
@@ -122,26 +122,48 @@ impl VaultSecret {
 pub struct PasskeyRecord {
     /// Id de la credencial WebAuthn, en base64url sin padding.
     pub credential_id: String,
-    /// Salt PRF de 32 bytes, en base64 estándar.
-    pub salt: String,
+    /// Credencial WebAuthn serializada (JSON opaco para el core; el desktop la
+    /// reconvierte en `Passkey` de webauthn-rs para autenticar).
+    pub credential: String,
     /// `nonce (12) || ciphertext + tag`, en base64 estándar.
     pub wrapped: String,
 }
 
-/// Sidecar `<vault>.vaultix`: un registro por passkey enrolada.
+/// Sidecar `<vault>.vaultix`: una sal compartida por todas las credenciales y
+/// un registro por passkey enrolada.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PasskeySidecar {
     pub version: u32,
+    /// Identificador aleatorio del vault (el AAD lo liga a este sidecar); el
+    /// crate KDBX no expone el UUID del header.
+    pub vault_uuid: String,
+    /// Salt PRF de 32 bytes, en base64 estándar; compartido por todas las
+    /// credenciales para que el `eval` de PRF se conozca antes de la ceremonia.
+    pub salt: String,
     pub credentials: Vec<PasskeyRecord>,
 }
 
 impl PasskeySidecar {
-    pub fn new() -> Self {
-        Self {
+    pub fn new() -> Result<Self, CoreError> {
+        let vault_uuid = random_hex(16)?;
+        let salt = generate_salt()?;
+        Ok(Self {
             version: SIDECAR_VERSION,
+            vault_uuid,
+            salt: STANDARD.encode(salt),
             credentials: Vec::new(),
-        }
+        })
+    }
+
+    /// Salt PRF decodificado.
+    pub fn salt_bytes(&self) -> Result<[u8; SALT_LEN], CoreError> {
+        let bytes = STANDARD
+            .decode(&self.salt)
+            .map_err(|error| passkey_error(format!("salt ileible: {error}")))?;
+        bytes
+            .try_into()
+            .map_err(|_| passkey_error("el salt del sidecar no mide 32 bytes"))
     }
 
     /// Ruta del sidecar de un vault: `<ruta del vault>.vaultix`.
@@ -195,23 +217,24 @@ impl PasskeySidecar {
     }
 }
 
-impl Default for PasskeySidecar {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 /// AAD que liga el blob envuelto al vault y a la credencial.
 pub fn build_aad(vault_uuid: &str, credential_id: &str) -> Vec<u8> {
     format!("{AAD_PREFIX}:{vault_uuid}:{credential_id}").into_bytes()
 }
 
-/// Salt PRF aleatorio de 32 bytes (uno por passkey enrolada).
+/// Salt PRF aleatorio de 32 bytes.
 pub fn generate_salt() -> Result<[u8; SALT_LEN], CoreError> {
     let mut salt = [0u8; SALT_LEN];
     getrandom::getrandom(&mut salt)
         .map_err(|error| passkey_error(format!("entropía insuficiente: {error}")))?;
     Ok(salt)
+}
+
+fn random_hex(byte_len: usize) -> Result<String, CoreError> {
+    let mut bytes = vec![0u8; byte_len];
+    getrandom::getrandom(&mut bytes)
+        .map_err(|error| passkey_error(format!("entropía insuficiente: {error}")))?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// KEK: `HKDF-SHA256(prf_output, salt, info)` de 32 bytes.
@@ -223,34 +246,19 @@ pub fn derive_kek(prf_output: &[u8], salt: &[u8]) -> Result<Zeroizing<[u8; 32]>,
     Ok(okm)
 }
 
-/// Enrolla una passkey: genera salt, deriva la KEK y envuelve el secreto.
+/// Envuelve el secreto para una credencial nueva y devuelve su registro.
 ///
-/// `credential_id` es el id binario de la credencial WebAuthn; el registro lo
-/// almacena en base64url y el AAD se liga a esa forma codificada.
-pub fn enroll(
+/// `credential_id` llega ya codificado en base64url (como se guarda) y
+/// `credential_json` es la credencial WebAuthn serializada, opaca para el core.
+pub fn wrap_record(
     credential_id: &str,
+    credential_json: &str,
     prf_output: &[u8],
+    salt: &[u8],
     vault_uuid: &str,
     secret: &VaultSecret,
 ) -> Result<PasskeyRecord, CoreError> {
-    let salt = generate_salt()?;
-    let encoded_id = URL_SAFE_NO_PAD.encode(credential_id.as_bytes());
-    let aad = build_aad(vault_uuid, &encoded_id);
-    wrap_secret(&encoded_id, prf_output, &salt, &aad, secret)
-}
-
-/// Envuelve el secreto con la KEK derivada del PRF y el salt dados.
-///
-/// `credential_id` debe llegar ya codificado en base64url (como lo guarda el
-/// registro); `aad` debe haberse construido con [`build_aad`] sobre ese mismo
-/// id codificado.
-pub fn wrap_secret(
-    credential_id: &str,
-    prf_output: &[u8],
-    salt: &[u8],
-    aad: &[u8],
-    secret: &VaultSecret,
-) -> Result<PasskeyRecord, CoreError> {
+    let aad = build_aad(vault_uuid, credential_id);
     let okm = derive_kek(prf_output, salt)?;
     let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(okm.as_slice()));
     let mut nonce_bytes = [0u8; NONCE_LEN];
@@ -262,7 +270,7 @@ pub fn wrap_secret(
             Nonce::from_slice(&nonce_bytes),
             Payload {
                 msg: &plaintext,
-                aad,
+                aad: aad.as_slice(),
             },
         )
         .map_err(|_| passkey_error("el cifrado AES-GCM falló"))?;
@@ -273,20 +281,18 @@ pub fn wrap_secret(
 
     Ok(PasskeyRecord {
         credential_id: credential_id.to_string(),
-        salt: STANDARD.encode(salt),
+        credential: credential_json.to_string(),
         wrapped: STANDARD.encode(wrapped),
     })
 }
 
 /// Desenvuelve el secreto de un registro con el PRF output de su credencial.
-pub fn unwrap(
+pub fn unwrap_record(
     record: &PasskeyRecord,
     prf_output: &[u8],
+    salt: &[u8],
     vault_uuid: &str,
 ) -> Result<VaultSecret, CoreError> {
-    let salt = STANDARD
-        .decode(&record.salt)
-        .map_err(|error| passkey_error(format!("salt ileible: {error}")))?;
     let wrapped = STANDARD
         .decode(&record.wrapped)
         .map_err(|error| passkey_error(format!("blob envuelto ileible: {error}")))?;
@@ -295,7 +301,7 @@ pub fn unwrap(
     }
     let (nonce_bytes, ciphertext) = wrapped.split_at(NONCE_LEN);
     let aad = build_aad(vault_uuid, &record.credential_id);
-    let okm = derive_kek(prf_output, &salt)?;
+    let okm = derive_kek(prf_output, salt)?;
     let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(okm.as_slice()));
     let plaintext = cipher
         .decrypt(
@@ -334,42 +340,71 @@ mod tests {
         ))
     }
 
+    fn sidecar_with_salt() -> (PasskeySidecar, [u8; SALT_LEN]) {
+        let sidecar = PasskeySidecar::new().expect("sidecar");
+        let salt = sidecar.salt_bytes().expect("salt");
+        (sidecar, salt)
+    }
+
     #[test]
     fn el_envoltorio_hace_ida_y_vuelta_con_ambos_factores() {
+        let (sc, salt) = sidecar_with_salt();
         let output = prf();
-        let record = enroll("cred-1", &output, "uuid-vault", &secret()).expect("enroll");
-        let unwrapped = unwrap(&record, &output, "uuid-vault").expect("unwrap");
+        let record =
+            wrap_record("cred-1", "{}", &output, &salt, &sc.vault_uuid, &secret()).expect("wrap");
+        let unwrapped = unwrap_record(&record, &output, &salt, &sc.vault_uuid).expect("unwrap");
         assert_eq!(unwrapped.password(), Some("contraseña-secreta"));
         assert_eq!(unwrapped.keyfile(), Some(&b"keyfile-bytes"[..]));
     }
 
     #[test]
     fn el_secreto_acepta_solo_contraseña_o_solo_keyfile() {
+        let (sc, salt) = sidecar_with_salt();
         let output = prf();
         let only_password = VaultSecret::new(Some("abc"), None);
-        let record = enroll("cred-2", &output, "uuid", &only_password).expect("enroll");
-        let unwrapped = unwrap(&record, &output, "uuid").expect("unwrap");
+        let record = wrap_record(
+            "cred-2",
+            "{}",
+            &output,
+            &salt,
+            &sc.vault_uuid,
+            &only_password,
+        )
+        .expect("wrap");
+        let unwrapped = unwrap_record(&record, &output, &salt, &sc.vault_uuid).expect("unwrap");
         assert_eq!(unwrapped.password(), Some("abc"));
         assert_eq!(unwrapped.keyfile(), None);
 
         let only_keyfile = VaultSecret::new(None, Some(b"\x00\xff"));
-        let record = enroll("cred-3", &output, "uuid", &only_keyfile).expect("enroll");
-        let unwrapped = unwrap(&record, &output, "uuid").expect("unwrap");
+        let record = wrap_record(
+            "cred-3",
+            "{}",
+            &output,
+            &salt,
+            &sc.vault_uuid,
+            &only_keyfile,
+        )
+        .expect("wrap");
+        let unwrapped = unwrap_record(&record, &output, &salt, &sc.vault_uuid).expect("unwrap");
         assert_eq!(unwrapped.password(), None);
         assert_eq!(unwrapped.keyfile(), Some(&[0x00, 0xff][..]));
     }
 
     #[test]
     fn un_prf_incorrecto_no_desenvuelve() {
-        let record = enroll("cred-4", &prf(), "uuid", &secret()).expect("enroll");
-        assert!(unwrap(&record, &prf(), "uuid").is_err());
+        let (sc, salt) = sidecar_with_salt();
+        let record =
+            wrap_record("cred-4", "{}", &prf(), &salt, &sc.vault_uuid, &secret()).expect("wrap");
+        assert!(unwrap_record(&record, &prf(), &salt, &sc.vault_uuid).is_err());
     }
 
     #[test]
     fn el_aad_liga_el_blob_al_uuid_del_vault() {
+        let (sc, salt) = sidecar_with_salt();
         let output = prf();
-        let record = enroll("cred-5", &output, "uuid-a", &secret()).expect("enroll");
-        assert!(unwrap(&record, &output, "uuid-b").is_err());
+        let record =
+            wrap_record("cred-5", "{}", &output, &salt, &sc.vault_uuid, &secret()).expect("wrap");
+        assert!(unwrap_record(&record, &output, &salt, "otro-uuid").is_err());
     }
 
     #[test]
@@ -401,14 +436,29 @@ mod tests {
     fn el_sidecar_guarda_carga_y_revoca() {
         let path = temp_path("sidecar.json");
         let output = prf();
-        let mut sidecar = PasskeySidecar::new();
-        sidecar.add(enroll("cred-6", &output, "uuid", &secret()).expect("enroll"));
+        let mut sidecar = PasskeySidecar::new().expect("sidecar");
+        let salt = sidecar.salt_bytes().expect("salt");
+        let uuid = sidecar.vault_uuid.clone();
+        sidecar.add(
+            wrap_record(
+                "cred-6",
+                "{\"fake\":true}",
+                &output,
+                &salt,
+                &uuid,
+                &secret(),
+            )
+            .expect("wrap"),
+        );
         sidecar.save(&path).expect("save");
 
         let mut loaded = PasskeySidecar::load(&path).expect("load");
         assert_eq!(loaded.version, SIDECAR_VERSION);
+        assert_eq!(loaded.vault_uuid, uuid);
         assert_eq!(loaded.credentials.len(), 1);
-        assert!(unwrap(&loaded.credentials[0], &output, "uuid").is_ok());
+        assert_eq!(loaded.credentials[0].credential, "{\"fake\":true}");
+        let salt = loaded.salt_bytes().expect("salt");
+        assert!(unwrap_record(&loaded.credentials[0], &output, &salt, &uuid).is_ok());
 
         let credential_id = loaded.credentials[0].credential_id.clone();
         assert!(loaded.revoke(&credential_id));
@@ -420,7 +470,12 @@ mod tests {
     #[test]
     fn el_sidecar_rechaza_versiones_desconocidas() {
         let path = temp_path("version.json");
-        std::fs::write(&path, r#"{"version":99,"credentials":[]}"#).expect("write");
+        let salt = STANDARD.encode([0u8; 32]);
+        std::fs::write(
+            &path,
+            format!(r#"{{"version":99,"vaultUuid":"x","salt":"{salt}","credentials":[]}}"#),
+        )
+        .expect("write");
         assert!(PasskeySidecar::load(&path).is_err());
         std::fs::remove_file(&path).ok();
     }
@@ -435,9 +490,9 @@ mod tests {
     fn el_blob_truncado_falla_claro() {
         let record = PasskeyRecord {
             credential_id: "abc".to_string(),
-            salt: STANDARD.encode([0u8; 32]),
+            credential: "{}".to_string(),
             wrapped: STANDARD.encode([7u8; 4]),
         };
-        assert!(unwrap(&record, &[0u8; 32], "uuid").is_err());
+        assert!(unwrap_record(&record, &[0u8; 32], &[0u8; 32], "uuid").is_err());
     }
 }

@@ -5,6 +5,7 @@ mod custom_templates;
 mod file_watch;
 mod keychain;
 mod mapping;
+mod passkey_server;
 mod recent;
 mod session_lock;
 #[cfg(unix)]
@@ -41,6 +42,7 @@ pub fn run() {
             tray: Mutex::new(None),
             #[cfg(unix)]
             ssh_agent: Mutex::new(None),
+            passkey_cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         })
         .setup(|app| {
             session_lock::spawn(app.handle().clone());
@@ -89,6 +91,11 @@ pub fn run() {
             commands::auto_type,
             commands::vault_export,
             commands::vault_import,
+            commands::passkey_enroll_start,
+            commands::passkey_unlock_start,
+            commands::passkey_cancel,
+            commands::passkey_list,
+            commands::passkey_revoke,
             keychain::keychain_available,
             keychain::keychain_store,
             keychain::keychain_read,

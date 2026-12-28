@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { renderWithProviders } from "./test/renderWithProviders";
@@ -12,6 +12,11 @@ import {
   entryCreate,
   entryDelete,
   entryUpdate,
+  openExternalUrl,
+  passkeyEnrollStart,
+  passkeyList,
+  passkeyRevoke,
+  passkeyUnlockStart,
   pickKdbxFile,
   pickKeyfile,
   pickSaveLocation,
@@ -23,9 +28,15 @@ import {
   wifiConnect,
 } from "./lib/tauri";
 import type { RecentFileRaw, RpcEntry } from "./lib/tauri";
+import { PASSKEY_UNLOCK_EVENT } from "./lib/tauri";
+import { listen } from "@tauri-apps/api/event";
 import { checkForUpdate, installUpdate, openReleasePage, restartApp } from "./lib/updater";
 import type { Update } from "./lib/updater";
 import { getVersion } from "@tauri-apps/api/app";
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(() => Promise.resolve(() => {})),
+}));
 
 vi.mock("./lib/tauri", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/tauri")>();
@@ -40,6 +51,11 @@ vi.mock("./lib/tauri", async (importOriginal) => {
     entryDelete: vi.fn(),
     entryUpdate: vi.fn(),
     fileTrash: vi.fn(),
+    openExternalUrl: vi.fn(),
+    passkeyEnrollStart: vi.fn(),
+    passkeyList: vi.fn().mockResolvedValue([]),
+    passkeyRevoke: vi.fn(),
+    passkeyUnlockStart: vi.fn(),
     pickKdbxFile: vi.fn(),
     pickKeyfile: vi.fn(),
     pickSaveLocation: vi.fn(),
@@ -155,6 +171,12 @@ async function unlockVault() {
   await screen.findByRole("heading", { name: "Todos los secretos" });
 }
 
+function emitPasskey(event: string, payload: unknown) {
+  const calls = vi.mocked(listen).mock.calls.filter(([name]) => name === event);
+  const call = calls[calls.length - 1];
+  (call?.[1] as unknown as (e: { payload: unknown }) => void)?.({ payload });
+}
+
 function fakeUpdate() {
   return {
     version: "0.2.0",
@@ -195,6 +217,7 @@ describe("Vaultix desktop (Tauri real)", () => {
     });
     vi.mocked(backupSettingsSet).mockImplementation(async (settings) => settings);
     vi.mocked(entriesList).mockResolvedValue(ENTRIES);
+    vi.mocked(listen).mockImplementation(() => Promise.resolve(() => {}));
     vi.mocked(entryCreate).mockResolvedValue(WIFI_RPC);
     vi.mocked(entryDelete).mockResolvedValue(undefined);
     vi.mocked(pickKdbxFile).mockResolvedValue(null);
@@ -439,22 +462,39 @@ describe("Vaultix desktop (Tauri real)", () => {
     expect(screen.queryByRole("heading", { name: "Todos los secretos" })).not.toBeInTheDocument();
   });
 
-  it("shows hardware unlock methods as planned for a later phase", async () => {
+  it("runs the real passkey unlock flow from the lock screen", async () => {
+    vi.mocked(passkeyUnlockStart).mockResolvedValue("http://127.0.0.1:4321/");
     renderWithProviders(<App />);
+    await screen.findByText("personal.kdbx");
 
     fireEvent.click(screen.getByRole("tab", { name: /YubiKey/ }));
     fireEvent.click(screen.getByRole("button", { name: /Desbloquear con YubiKey/ }));
     expect(screen.getByRole("status")).toHaveTextContent(
       "El desbloqueo con YubiKey se habilita en una fase posterior.",
     );
-    expect(screen.queryByRole("button", { name: "Simular toque" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: /Passkey/ }));
     fireEvent.click(screen.getByRole("button", { name: /Usar passkey del teléfono/ }));
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "El desbloqueo con passkey se habilita en una fase posterior.",
+    await waitFor(() => expect(passkeyUnlockStart).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    emitPasskey(PASSKEY_UNLOCK_EVENT, { ok: false, error: "la ceremonia fue cancelada" });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "la ceremonia fue cancelada",
     );
-    expect(screen.queryByRole("img", { name: /QR de passkey/ })).not.toBeInTheDocument();
+  });
+
+  it("unlocks the vault with a passkey", async () => {
+    vi.mocked(passkeyUnlockStart).mockResolvedValue("http://127.0.0.1:4321/");
+    renderWithProviders(<App />);
+    await screen.findByText("personal.kdbx");
+
+    fireEvent.click(screen.getByRole("tab", { name: /Passkey/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Usar passkey del teléfono/ }));
+    await waitFor(() => expect(passkeyUnlockStart).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    emitPasskey(PASSKEY_UNLOCK_EVENT, { ok: true, vaultName: "Personal" });
+
+    expect(await screen.findByRole("heading", { name: "Todos los secretos" })).toBeInTheDocument();
   });
 
   it("locks and unlocks the vault", async () => {
@@ -632,3 +672,4 @@ describe("Vaultix desktop (Tauri real)", () => {
     expect(document.querySelectorAll(".topbar-actions .toolbar-label")).toHaveLength(0);
   });
 });
+

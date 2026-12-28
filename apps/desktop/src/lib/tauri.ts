@@ -248,7 +248,41 @@ export function keychainRead(path: string): Promise<string | null> {
 }
 
 export function keychainDelete(path: string): Promise<void> {
-  return invoke<void>("keychain_delete", { path });
+  return invoke("keychain_delete", { path });
+}
+
+export interface PasskeyInfo {
+  credentialId: string;
+}
+
+export interface PasskeyDone {
+  ok: boolean;
+  error?: string | null;
+  vaultName?: string | null;
+  entryCount?: number | null;
+}
+
+export const PASSKEY_ENROLL_EVENT = "passkey-enroll-done";
+export const PASSKEY_UNLOCK_EVENT = "passkey-unlock-done";
+
+export function passkeyEnrollStart(): Promise<string> {
+  return invoke("passkey_enroll_start");
+}
+
+export function passkeyUnlockStart(vaultPath: string): Promise<string> {
+  return invoke("passkey_unlock_start", { vaultPath });
+}
+
+export function passkeyCancel(): Promise<void> {
+  return invoke("passkey_cancel");
+}
+
+export function passkeyList(vaultPath: string): Promise<PasskeyInfo[]> {
+  return invoke("passkey_list", { vaultPath });
+}
+
+export function passkeyRevoke(vaultPath: string, credentialId: string): Promise<void> {
+  return invoke("passkey_revoke", { vaultPath, credentialId });
 }
 
 export async function pickKdbxFile(): Promise<string | null> {

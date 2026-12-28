@@ -539,5 +539,17 @@ export const EN_STRINGS: Record<string, string> = {
   "Se importaron {count} entradas": "Imported {count} entries",
   "No se pudo exportar la bóveda.": "The vault could not be exported.",
   "No se pudo importar el archivo.": "The file could not be imported.",
+  "Esperando el passkey…": "Waiting for the passkey…",
+  "No se pudo desbloquear con passkey.": "Passkey unlock failed.",
+  "No se pudo registrar la passkey.": "The passkey could not be enrolled.",
+  "Passkey registrada.": "Passkey enrolled.",
+  "Passkey eliminada.": "Passkey removed.",
+  "No se pudo eliminar la passkey.": "The passkey could not be removed.",
+  "Passkeys de la bóveda": "Vault passkeys",
+  "Una passkey con la extensión PRF puede desbloquear esta bóveda: desenvuelve la contraseña o el keyfile con AES-256-GCM usando una clave derivada del autenticador. Registrala desde el navegador del sistema con un autenticador compatible (teléfono, Windows Hello, Touch ID).":
+    "A passkey with the PRF extension can unlock this vault: it unwraps the password or keyfile with AES-256-GCM using a key derived from the authenticator. Enroll it from the system browser with a compatible authenticator (phone, Windows Hello, Touch ID).",
+  "Esta bóveda todavía no tiene passkeys registradas.": "This vault has no enrolled passkeys yet.",
+  "Quitar passkey": "Remove passkey",
+  "Registrar passkey…": "Enroll passkey…",
   "Salir": "Quit",
 };
