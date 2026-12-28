@@ -286,11 +286,15 @@ Se abren con el engranaje de la topbar. Tienen cinco pestañas:
 - **Restablecer ajustes por defecto…:** vuelve todos los ajustes a sus valores
   iniciales (pide confirmación antes de aplicar).
 
-Opciones de KeePassXC que no aplican o llegan después: estilo y movilidad de la barra
-de herramientas (la topbar de Vaultix es fija y de iconos), barra de menús (Vaultix no
-tiene), icono de bandeja del sistema y ocultar a la bandeja al minimizar (la bandeja es
-una función futura), Auto-Type, integración con navegadores, KeeShare, SSH agent y
-Secret Service (funciones enteras de Fase 2/3).
+Opciones de KeePassXC que no aplican o llegan después: movilidad de la barra de
+herramientas (la topbar de Vaultix es fija), barra de menús (Vaultix no tiene),
+Auto-Type, integración con navegadores, KeeShare, SSH agent y Secret Service
+(funciones enteras de Fase 2/3).
+
+**Bandeja del sistema:** Vaultix muestra un icono en la bandeja con tres acciones:
+mostrar u ocultar la ventana, bloquear la bóveda y salir. Con la acción de doble clic
+de una entrada en «abrir en el navegador», la ventana se oculta a la bandeja después de
+abrir el enlace, siempre que la bandeja esté disponible en el entorno de escritorio.
 
 Las preferencias de la interfaz se guardan en el perfil de la app
 (`localStorage`); los ajustes de copias de seguridad y la llave recordada viven en el

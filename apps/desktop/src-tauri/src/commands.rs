@@ -414,6 +414,11 @@ pub async fn custom_templates_save(
     crate::custom_templates::save(&config_dir, &list)
 }
 
+#[tauri::command]
+pub fn tray_active(state: State<'_, AppState>) -> bool {
+    state.tray_active.lock().map_or(false, |active| *active)
+}
+
 fn parse_entry_id(id: &str) -> Result<EntryId, String> {
     Uuid::parse_str(id)
         .map(EntryId::from)

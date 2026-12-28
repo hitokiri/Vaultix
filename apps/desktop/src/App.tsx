@@ -12,6 +12,7 @@ import {
   entryDelete,
   entryUpdate,
   openExternalUrl,
+  trayActive,
   vaultClose,
   vaultCreate,
   vaultOpen,
@@ -26,7 +27,7 @@ import { useTheme } from "./lib/theme";
 import { readIdleLockMinutes, useIdleLock, writeIdleLockMinutes } from "./lib/idleLock";
 import { useSystemSessionLock } from "./lib/sessionLock";
 import { useVaultFileChange } from "./lib/vaultFileChange";
-import { minimizeWindow, onWindowMinimized, onCloseRequest } from "./lib/window";
+import { hideWindow, minimizeWindow, onWindowMinimized, onCloseRequest } from "./lib/window";
 import { formatShortcut, isMacPlatform, readSettings, shortcutMatches, writeSettings } from "./lib/settings";
 import type { Settings } from "./lib/settings";
 import { SecurityMenu } from "./components/SecurityMenu";
@@ -67,6 +68,7 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [locked, setLocked] = useState(true);
+  const [trayAvailable, setTrayAvailable] = useState(false);
   const [idleLockMinutes, setIdleLockMinutes] = useState(readIdleLockMinutes);
   const [showNewEntry, setShowNewEntry] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
@@ -94,6 +96,18 @@ export default function App() {
     customTemplatesList()
       .then((templates) => {
         if (!cancelled && Array.isArray(templates)) setCustomTemplates(templates);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    trayActive()
+      .then((active) => {
+        if (!cancelled) setTrayAvailable(active === true);
       })
       .catch(() => undefined);
     return () => {
@@ -488,7 +502,11 @@ export default function App() {
       handleCopy(urlField?.label ?? "URL", url);
       return;
     }
-    openExternalUrl(url).catch(() => showToast(t("No se pudo abrir el enlace."), "info"));
+    openExternalUrl(url)
+      .then(() => {
+        if (trayAvailable) hideWindow();
+      })
+      .catch(() => showToast(t("No se pudo abrir el enlace."), "info"));
   }
 
   function handleSync() {

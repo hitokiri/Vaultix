@@ -7,6 +7,7 @@ mod mapping;
 mod recent;
 mod session_lock;
 mod state;
+mod tray;
 mod wifi;
 
 use std::sync::{Arc, Mutex};
@@ -31,11 +32,15 @@ pub fn run() {
         .manage(AppState {
             session: Mutex::new(None),
             watcher: Arc::new(FileWatcher::default()),
+            tray_active: Mutex::new(false),
         })
         .setup(|app| {
             session_lock::spawn(app.handle().clone());
             let watcher = app.state::<AppState>().watcher.clone();
             file_watch::spawn(app.handle().clone(), watcher);
+            if let Err(error) = tray::spawn(app) {
+                eprintln!("la bandeja del sistema no está disponible en este entorno: {error}");
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -56,6 +61,7 @@ pub fn run() {
             commands::file_trash,
             commands::custom_templates_list,
             commands::custom_templates_save,
+            commands::tray_active,
             keychain::keychain_available,
             keychain::keychain_store,
             keychain::keychain_read,

@@ -151,6 +151,10 @@ export function fileTrash(path: string): Promise<void> {
   return invoke("file_trash", { path });
 }
 
+export function trayActive(): Promise<boolean> {
+  return invoke("tray_active");
+}
+
 /** Plantillas personalizadas persistidas del diseñador (JSON en el dir de config). */
 export function customTemplatesList(): Promise<Template[]> {
   return invoke<Template[]>("custom_templates_list");

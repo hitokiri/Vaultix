@@ -275,10 +275,14 @@ Opened from the topbar gear. Five tabs:
 - **Reset settings to default…:** restores every setting to its initial value (asks
   for confirmation before applying).
 
-KeePassXC options that don't apply or come later: toolbar style and movability (the
-Vaultix topbar is fixed and icon-based), menubar (Vaultix has none), system tray icon
-and hiding to tray when minimized (the tray is a future feature), Auto-Type, browser
-integration, KeeShare, SSH agent and Secret Service (full Phase 2/3 features).
+KeePassXC options that don't apply or come later: toolbar movability (the Vaultix
+topbar is fixed), menubar (Vaultix has none), Auto-Type, browser integration, KeeShare,
+SSH agent and Secret Service (full Phase 2/3 features).
+
+**System tray:** Vaultix shows a tray icon with three actions: show or hide the
+window, lock the vault, and quit. When an entry's double-click action is "open in
+browser", the window hides to the tray after opening the link, whenever the desktop
+environment provides a tray. (Tray menu items are shown in Spanish for now.)
 
 Interface preferences are stored in the app profile (`localStorage`); backup settings
 and the remembered key live in the system configuration directory.

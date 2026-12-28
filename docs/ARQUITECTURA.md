@@ -63,8 +63,10 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   `Session` guarda la `Vault` abierta; el mutex serializa el acceso y cada comando
   pasa por `lock_session` (`commands.rs:95`).
 - `setup()` lanza dos hilos/monitores: `session_lock::spawn` (bloqueo de sesión del
-  sistema, Linux) y `file_watch::spawn` (cambios externos del archivo).
-- `invoke_handler` registra los 21 comandos de la tabla siguiente.
+  sistema, Linux) y `file_watch::spawn` (cambios externos del archivo), y construye el
+  icono de la bandeja del sistema (`tray.rs`, best-effort: sin bandeja disponible la
+  app sigue solo con ventana).
+- `invoke_handler` registra los 22 comandos de la tabla siguiente.
 
 ### 3.2 Comandos Tauri (RPC frontend ↔ backend)
 
@@ -84,6 +86,7 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
 | `keychain_available/store/read/delete` | CRUD sobre el keychain del sistema (crate `keyring` v4, servicio `vaultix`). |
 | `file_trash` | Mueve un `.kdbx` a la papelera del SO (crate `trash`); rechaza inexistentes, extensiones distintas y la bóveda abierta. |
 | `custom_templates_list/save` | Lee/escribe `custom_templates.json` del dir de configuración (plantillas del diseñador; upsert por id, solo prefijo `custom-`). |
+| `tray_active` | Indica si el icono de la bandeja del sistema se construyó (`AppState.tray_active`). |
 
 ### 3.3 Eventos Tauri (backend → frontend)
 
@@ -111,6 +114,9 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
 - **`custom_templates.rs`** — JSON de las plantillas del diseñador
   (`custom_templates.json`): `load` tolera basura, `upsert` reemplaza por id y solo
   acepta ids con prefijo `custom-`, `save` escribe pretty-print.
+- **`tray.rs`** — icono de la bandeja del sistema (feature `tray-icon` de Tauri) con
+  menú mostrar/ocultar, bloquear la bóveda (reutiliza el evento
+  `system-session-lock`) y salir; best-effort y su estado en `AppState.tray_active`.
 
 ## 4. Frontend (src)
 

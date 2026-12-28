@@ -14,4 +14,6 @@ pub struct Session {
 pub struct AppState {
     pub session: Mutex<Option<Session>>,
     pub watcher: Arc<FileWatcher>,
+    /// `true` cuando el icono de la bandeja del sistema se construyó con éxito.
+    pub tray_active: Mutex<bool>,
 }

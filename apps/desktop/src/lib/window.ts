@@ -14,6 +14,10 @@ export function minimizeWindow(): void {
   currentWindow()?.minimize().catch(() => undefined);
 }
 
+export function hideWindow(): void {
+  currentWindow()?.hide().catch(() => undefined);
+}
+
 /** Intercepta el cierre de ventana (para minimizar en vez de salir). */
 export function onCloseRequest(handler: () => void): () => void {
   const window = currentWindow();
