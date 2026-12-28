@@ -60,7 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
     lockVault: "mod+shift+l",
     newEntry: "mod+n",
     deleteEntry: "mod+shift+backspace",
-    copyPassword: "mod+shift+c",
+    copyPassword: "mod+shift+c", // NOSONAR — combinación de teclas por defecto, no una credencial
     copyUsername: "mod+shift+u",
     toggleFavorite: "mod+shift+f",
   },
