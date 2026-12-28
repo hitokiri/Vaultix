@@ -43,6 +43,9 @@ pub enum CoreError {
 
     #[error("error con la llave: {0}")]
     Key(#[from] keepass::error::DatabaseKeyError),
+
+    #[error("passkey inválida: {0}")]
+    Passkey(String),
 }
 
 impl CoreError {
