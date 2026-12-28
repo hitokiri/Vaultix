@@ -1,0 +1,377 @@
+# Vaultix User Manual
+
+**Version:** 0.1.0 (Phase 1) · **File format:** KDBX 4.1 · **License:** GPL-3.0
+
+Vaultix is a *local-first* secrets manager: your credentials live in an encrypted
+`.kdbx` file on your machine, compatible with KeePassXC and KeePassDX. Every kind of
+credential (login, card, passkey, SSH key, Wi-Fi, secure note…) gets the presentation
+it deserves instead of a generic username/password form.
+
+This manual covers installation, day-to-day use and troubleshooting. The internal
+architecture and flow diagrams live in [ARQUITECTURA.md](ARQUITECTURA.md); the project
+status in [PLAN-FASE-1.md](PLAN-FASE-1.md). Versión en español:
+ [MANUAL-USUARIO.md](MANUAL-USUARIO.md).
+
+---
+
+## 1. Installation
+
+### Linux (AppImage)
+
+1. Download `Vaultix_0.1.0_amd64.AppImage`.
+2. Make it executable (`chmod +x`) and run it, or double-click it if your desktop
+   allows it.
+
+System requirements:
+
+- Ubuntu 24.04 or later (the binary is built against glibc 2.39).
+- `libwebkit2gtk-4.1-0` (the system WebView; it is not bundled in the AppImage).
+- `libfuse2t64` (on Ubuntu 22.04 the equivalent package is `libfuse2`). If you cannot
+  install FUSE, run:
+  `./Vaultix_0.1.0_amd64.AppImage --appimage-extract-and-run`
+
+> `deb`/`rpm`/`pacman` packages are intentionally not published: the AppImage is the
+> format the built-in updater reuses.
+
+### Windows
+
+Run the MSI or NSIS installer. Both are compatible with automatic updates.
+
+### macOS
+
+Open the DMG and drag the app to Applications, or run the `.app` directly.
+
+### From source
+
+Requirements: Node.js 22+, npm 10+, stable Rust and the Tauri 2 prerequisites for
+your platform (on Linux: `webkit2gtk-4.1`, `libgtk-3`, `libxdo`).
+
+```bash
+npm install
+npm run tauri dev        # development
+npm run tauri build      # packaging
+```
+
+---
+
+## 2. First launch: create or open a vault
+
+On startup Vaultix shows the **lock screen**:
+
+![Vaultix lock screen](img/en-lock-screen.png)
+
+- **Recent files:** the last 8 opened files, with name and date.
+- **Browse…:** native dialog to pick any `.kdbx` file.
+- **Create new file:** wizard to create a new vault with a master password (and an
+  optional keyfile).
+- **File library** (magnifier icon): lists recent KDBX bases; each row has an action
+  to **move the file to the system trash** (it is never permanently deleted) and the
+  list refreshes afterwards. The vault that is currently open cannot be trashed.
+
+To unlock you need:
+
+1. The vault's **master password**.
+2. **Keyfile (optional):** binary or hexadecimal file. Hexadecimal keyfiles are
+   decoded automatically.
+
+If something is wrong, Vaultix reports that the password or keyfile is incorrect; the
+vault never opens half-way.
+
+> **YubiKey and phone passkey** appear on the lock screen as simulated methods: they
+> belong to Phase 2 and do not unlock real vaults yet.
+
+### Remember the password in the system keychain
+
+The lock screen (and the creation wizard) have a **«Remember password in the system
+keychain»** checkbox. When checked, Vaultix stores the password in your operating
+system's credential store:
+
+- **Linux:** Secret Service (GNOME Keyring, KWallet…)
+- **macOS:** Keychain
+- **Windows:** Credential Manager
+
+Next time you pick that file, the password is pre-filled. You can stop remembering it
+by unchecking the box when unlocking (Vaultix deletes the stored entry). Vaultix never
+copies the password to disk on its own: it only uses the system keychain.
+
+### Unlock cost
+
+Every open and every save re-derives the key with **Argon2id** (the KDF of the KDBX
+format). With the current production parameters this takes **roughly half a second to
+a second** on a modern machine: that is the price of security and it is normal.
+
+---
+
+## 3. The interface
+
+With the vault open you'll see:
+
+![Vaultix main window](img/en-main-window.png)
+
+- **Topbar:** search (`Ctrl+K` / `⌘K`), **Security** menu, language selector (ES/EN),
+  light/dark theme, **Settings** gear, **Documentation** (opens this manual inside the
+  app, see figure below) and, when a new version exists, the update banner.
+- **Sidebar:** categories (Access, Finance, Identity, Keys & certs., Notes & others),
+  **All**, **Favorites** and your entries' **tags**, with counters.
+- **Entry list:** title, subtitle and template of each entry.
+- **Detail panel:** the selected entry's card with its fields, copy/reveal buttons,
+  TOTP, links and the Wi-Fi panel when applicable.
+
+![In-app documentation](img/en-docs-modal.png)
+
+**Double-clicking** an entry can copy its URL or open it in the browser
+(configurable in Settings → Entry Management; nothing by default).
+
+---
+
+## 4. Entries: create, edit and delete
+
+### Create
+
+1. Press the new-entry button.
+2. Pick a **template** (16 built-in, see §5) and type a title.
+3. Fill in the fields in the editor and save.
+
+Templates are also **auto-detected** when opening files created by other apps:
+Vaultix infers the template from characteristic fields (SSID/BSSID for Wi-Fi,
+`KPEX_PASSKEY_*` fields for passkeys, etc.).
+
+### Edit
+
+- Every template field is editable, plus any **custom fields** you add (add, remove
+  and reorder).
+- Sensitive fields (password, TOTP, secret…) are masked; use the reveal button to see
+  them and the copy button to send them to the clipboard.
+- Non-sensitive text fields offer **autocomplete suggestions** with values already
+  used in other entries (usernames, emails, phones…). Passwords and other secrets are
+  never suggested.
+- The **Save** button disables itself and shows "Saving changes" until the file is
+  fully written.
+
+### Delete
+
+Every entry has a delete action. By default Vaultix asks for **confirmation** (the
+"Ask for confirmation before deleting an entry" setting in Settings → Entry
+Management). Deletion is persisted to the file immediately.
+
+### Automatic saving
+
+There is no "save all" button: **every operation is persisted on its own**, atomically
+(create, edit, delete, template changes). Close the app or lose power mid-operation:
+the file is never left half-written.
+
+---
+
+## 5. Built-in templates
+
+| Category | Templates |
+| --- | --- |
+| Access | Login (username, password, URL, **TOTP**), Passkey, API key, SSH key |
+| Finance | Credit card, Bank account |
+| Identity | Identity, Passport, Driver's license |
+| Keys & certs. | Certificate, Recovery codes, Software license |
+| Notes & others | Secure note, Database, Wi-Fi, Custom |
+
+Details that matter:
+
+- **TOTP (Login template):** paste the secret or an `otpauth://` URI; Vaultix shows
+  the current code with a countdown. KeePassXC/KeePassDX read it as `TOTP Seed`.
+- **Passkey:** stored in the `KPEX_PASSKEY_*` format, recognized by KeePassXC and
+  KeePassDX 4.2+ as a native passkey.
+- **Wi-Fi:** generates a downloadable **`WIFI:` QR code** (so a phone can connect by
+  scanning it) and a **Connect** button that uses the machine's Wi-Fi (NetworkManager
+  on Linux, `networksetup` on macOS, `netsh` on Windows). If the network is already
+  configured on the machine, Vaultix tells you instead of reconnecting.
+- **Custom:** a blank template for your own fields; you can save it as a reusable
+  template from the template designer. Designer templates are persisted in the
+  system configuration directory and stay available across every vault and session.
+
+---
+
+## 6. Search and navigation
+
+- The topbar search (`Ctrl+K` / `⌘K`, shortcut configurable) filters by **title, tags
+  and non-sensitive fields**. Sensitive fields are never indexed for search.
+- The sidebar filters by **category**, **favorites** and **tags**.
+- Mark an entry as a **favorite** to keep it at hand; the marker travels inside the
+  file and is visible (and harmless) in KeePassXC/KeePassDX.
+
+---
+
+## 7. Settings
+
+Opened from the topbar gear. Five tabs:
+
+![Settings General tab](img/en-settings-general.png)
+
+### General
+
+- **Language:** Spanish or English (system language is detected by default; the manual
+  choice is remembered).
+- **Theme:** light or dark (also toggleable from the topbar).
+- **Minimize the window when unlocking the vault:** hides the window right after the
+  vault opens (off by default).
+- **Show autocomplete suggestions in fields:** enables suggestions with values already
+  used in other entries (on by default).
+- **Vault KDF parameters:** read-only (iterations, memory, parallelism) and the
+  **«Re-derive key…»** button to change them (see §9).
+- **Backups:** enable/disable, destination directory, number to keep and name format
+  (see §8).
+
+### Security
+
+![Settings Security tab](img/en-settings-security.png)
+
+- **Clear the clipboard after:** disabled (default), 10, 20, 30 or 60 seconds. When
+  you copy a field, Vaultix writes an empty string to the clipboard once the chosen
+  time expires.
+- **Lock on inactivity:** closes the vault session after that time without keyboard or
+  mouse activity (1, 5, 10, 15, 30 or 60 minutes; 15 by default). "Disabled" turns the
+  inactivity lock off.
+- **Lock the vault when the window is minimized:** minimizing the window closes the
+  vault session (off by default).
+- **Lock the vault when the system session is locked:** locking your user session in
+  the operating system closes the vault session. Detection is available on Linux;
+  macOS and Windows come later.
+- **Hide TOTP in the entry detail** and **Hide notes in the entry detail:** hide those
+  blocks from the detail panel (useful when sharing your screen); the data stays in
+  the file.
+
+### Shortcuts
+
+![Settings Shortcuts tab](img/en-settings-shortcuts.png)
+
+- **Search in the vault** (`Ctrl/Cmd+K`) and **Lock the vault** (`Ctrl/Cmd+Shift+L`)
+  work anywhere in the app.
+- On the selected entry: **New entry** (`Ctrl/Cmd+N`), **Delete the selected entry**
+  (`Ctrl/Cmd+Shift+Backspace`), **Copy the password** (`Ctrl/Cmd+Shift+C`), **Copy the
+  username** (`Ctrl/Cmd+Shift+U`) and **Toggle favorite** (`Ctrl/Cmd+Shift+F`). These
+  are ignored while you type in a text field so they don't fight the editor.
+- You can record a new combination (requires `Ctrl`/`⌘` as a modifier), disable a
+  shortcut or restore the default.
+- System-wide OS shortcuts (working while the app is minimized) are not available.
+
+### Entry Management
+
+![Settings Entry Management tab](img/en-settings-entries.png)
+
+- **Ask for confirmation before deleting an entry** (on by default). The delete
+  shortcut respects this confirmation.
+- **Double-click action:** none / copy the URL / open in the browser.
+
+### Interface
+
+![Settings Interface tab](img/en-settings-ui.png)
+
+- **Font size:** small, medium (default) or large.
+- **Toolbar button style:** icons only (default) or icons with text: shows labels
+  next to the topbar icons (language, theme, documentation, settings).
+- **Show passwords in color:** colors the revealed password by its strength
+  (red → orange → green); on by default.
+- **Use monospaced font for notes:** shows long text fields (notes, private keys) with
+  a monospaced font.
+- **Minimize instead of exiting when the window is closed:** closing the window hides
+  the app instead of quitting it (off by default).
+- **Reset settings to default…:** restores every setting to its initial value (asks
+  for confirmation before applying).
+
+KeePassXC options that don't apply or come later: toolbar style and movability (the
+Vaultix topbar is fixed and icon-based), menubar (Vaultix has none), system tray icon
+and hiding to tray when minimized (the tray is a future feature), Auto-Type, browser
+integration, KeeShare, SSH agent and Secret Service (full Phase 2/3 features).
+
+Interface preferences are stored in the app profile (`localStorage`); backup settings
+and the remembered key live in the system configuration directory.
+
+---
+
+## 8. Backups
+
+Before **every** save (creating/editing/deleting entries or saving the vault),
+Vaultix can copy the current file to a backup directory:
+
+- **Directory:** by default, the vault's own directory; configurable with a picker.
+- **Number to keep:** how many copies to retain; `0` keeps all of them.
+- **Name format:** supports the placeholders `{name}` (vault name), `{date}`, `{time}`
+  and `{ext}`.
+
+Rotation deletes the oldest copies and **never touches the original file**. A failure
+to create a copy never blocks a save. Key re-derivation (§9) additionally creates its
+own timestamped copy next to the file.
+
+---
+
+## 9. Security
+
+### Locking
+
+- **Manual:** the "Lock the vault" shortcut (`Ctrl/Cmd+Shift+L` by default).
+- **On inactivity:** the topbar **Security** menu. Configurable timeout (off, 1, 5,
+  10 — default —, 30 or 60 minutes). When it fires, the session closes and the lock
+  screen returns.
+- **On system session lock (Linux):** if you lock your desktop session, Vaultix locks
+  too. (macOS and Windows: pending.)
+
+When locked, the derived key is dropped from memory; getting back in requires the
+password (or the keychain, if you remembered it).
+
+### Re-derive the key (change the KDF parameters)
+
+The Argon2id parameters are fixed in the file when it is created. From
+**Settings → General → Re-derive key…** you can harden or lighten the KDF (iterations,
+MiB of memory, parallelism) without changing your password:
+
+1. Vaultix pauses the external-change watcher.
+2. It creates a timestamped copy (`.kdbx.bak-<date>`) next to the file.
+3. It re-encrypts the vault with the new parameters and saves it.
+4. If anything fails, it restores and informs you.
+
+The parameters travel inside the file itself, so KeePassXC and KeePassDX can still
+open it.
+
+### External file changes
+
+If another program (or you, from KeePassXC) modifies the open `.kdbx`, Vaultix
+detects it within ~2 seconds and shows a notice. Automatic reloading of the file does
+not exist yet: close and reopen the vault to see external changes.
+
+### What Vaultix stores and where
+
+- **In the `.kdbx` file:** all your entries, encrypted with AES-256 and a key derived
+  by Argon2id from your password (+ optional keyfile).
+- **In the system keychain:** only the master password, if you checked "Remember".
+- **In the app configuration directory:** recents (`recent.json`), backup settings
+  (`backups.json`) and interface preferences. Nothing else; no telemetry.
+
+---
+
+## 10. Updates
+
+When a new version is available, the topbar shows a banner with options to **check**
+for and **install** the update (the flow depends on the installation format; on Linux
+it reuses the AppImage).
+
+---
+
+## 11. Troubleshooting
+
+| Symptom | What to do |
+| --- | --- |
+| AppImage won't start: FUSE error | Install `libfuse2t64` or run with `--appimage-extract-and-run`. |
+| AppImage won't start: missing WebKit | Install `libwebkit2gtk-4.1-0`. |
+| "Wrong password or keyfile" when opening | Check the master password and that the keyfile (raw or hex) is the right one. There is no recovery without the password: the encryption is part of the format. |
+| Vault won't open after moving it | Use "Browse…" to point at the new path, or the recent file if it is still listed. |
+| File looks corrupted | Restore the newest copy from your backup directory (§8) or the timestamped copy created by KDF re-derivation (§9). |
+| "Remember password" doesn't work | The system keychain must be available (on Linux: a session with an active Secret Service; in environments without a keychain the checkbox disables itself). |
+| External-change notice appears for no reason | It fires when another process touches the file; Vaultix's own saves never trigger it. Reopen the vault to reload. |
+| Wi-Fi connection fails | Check that `nmcli` (Linux), `networksetup` (macOS) or `netsh` (Windows) is available and that the entry has the correct SSID and password. |
+
+---
+
+## 12. Compatibility with KeePassXC and KeePassDX
+
+Vaultix reads and writes real KDBX 4.1: you can open your vaults in KeePassXC,
+KeePassDX (Android) or classic KeePass with the guarantees of the format. The point-by-point
+verification procedure is in [INTEROP-MATRIZ.md](INTEROP-MATRIZ.md), including known
+behaviors (`vaultix.*` markers visible as custom fields, slugified labels, binary
+attachments out of scope for this phase).
