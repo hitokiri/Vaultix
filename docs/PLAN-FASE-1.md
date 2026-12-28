@@ -151,7 +151,7 @@ El panel `Application Settings` de KeePassXC (pestañas General / Security / Int
 - [x] Autoguardado configurable: al cada cambio / al bloquear la bóveda / al cerrar. **Satisfecho por diseño (sin código): `entry_create`, `entry_update`, `entry_delete` y `vault_save` persisten la bóveda de forma atómica en cada operación, así que no quedan cambios pendientes que un autoguardado deba volcar; los borradores del editor se confirman o descartan explícitamente con Guardar/Cancelar.**
 - [x] Copias de seguridad rotativas de la bóveda con directorio y formato de nombre configurables. **Implementado (2026-12-26): el módulo `backup.rs` persiste los ajustes en `backups.json` del directorio de configuración de la app (comandos `backup_settings_get`/`backup_settings_set` con validación) y `vault_save`, `entry_create`, `entry_update` y `entry_delete` crean una copia best-effort antes de cada guardado —un fallo de copia no bloquea el guardado. El formato admite los placeholders `{name}`, `{date}`, `{time}` y `{ext}`; el directorio por defecto es el de la bóveda (configurable con picker); la rotación borra las más viejas con prefijo `<stem>.` excluyendo el archivo original y con límite 0 = ilimitado. En Ajustes → General hay una sección "Copias de seguridad" con activar/desactivar, directorio, cantidad a conservar y formato. `vault_transform_kdf` mantiene su copia de seguridad timestamped propia junto al vault.**
 - [x] Recarga automática (o aviso) cuando el archivo `.kdbx` cambia externamente. **Implementado como aviso: el monitor `file_watch.rs` sondea el mtime del archivo abierto cada 2 s (los guardados propios se absorben con `note_saved`) y emite el evento Tauri `vault-file-changed`, que la app muestra como toast. La recarga automática quedó diferida: exigiría re-abrir el archivo con la llave derivada y tocar el ciclo de desbloqueo.**
-- [ ] Opción de mover el archivo a la papelera al reubicarlo o eliminarlo.
+- [x] Opción de mover el archivo a la papelera al reubicarlo o eliminarlo. **Implementado (2026-12-28): el comando Tauri `file_trash` mueve el `.kdbx` a la papelera del sistema operativo con el crate `trash` (XDG en Linux, papelera de Finder en macOS, papelera de reciclaje en Windows) y rechaza archivos inexistentes, extensiones distintas de `.kdbx` y la bóveda actualmente abierta; la biblioteca de archivos de la pantalla de bloqueo tiene un botón de papelera por fila con confirmación y refresca la lista después. No hay «reubicar» en Vaultix, así que el caso cubierto es el de eliminar.**
 
 ### Oleada 3 — Fase 3+ (interfaz y conveniencia)
 - [x] Pantalla de Ajustes con pestañas General / Shortcuts / Entry Management / User Interface. **Implementado (2026-12-26): modal `SettingsModal` abierto con un ícono de engranaje en la topbar. General: selectores de idioma y tema (reusan `useI18n`/`useTheme`) más los parámetros del KDF de la bóveda abierta en solo lectura (comando `vault_kdf_info`). Atajos y Gestión de entradas/Interfaz cubren los ítems correspondientes de esta lista. Las preferencias se persisten en localStorage (`vaultix.settings`, con normalización tolerante a basura en `lib/settings.ts`). Las pestañas Integration / Server-Service de KeePassXC siguen fuera de alcance.**
@@ -159,14 +159,14 @@ El panel `Application Settings` de KeePassXC (pestañas General / Security / Int
 - [x] Sugerencias de autocompletado de usuario/atributos y confirmación antes de mover entradas a la basura. **Implementado (2026-12-26): la confirmación ya estaba cubierta por el ajuste "Pedir confirmación antes de eliminar una entrada" (`confirmDelete` en `handleDeleteEntry`, agregado con la pantalla de Ajustes). El autocompletado se implementa con `lib/suggestions.ts`: `buildSuggestions` reúne por clave los valores no sensibles de las entradas (campos `username`/`email` de plantilla y campos personalizados de clases `text`/`email`/`username`/`phone`/`url`), App lo calcula con `useMemo` y lo pasa a `EntryEdit`, donde cada input de texto agrega un `<datalist>` nativo con los valores existentes. Quedan fuera los campos sensibles (contraseñas, TOTP, CVV, PIN, claves privadas) y las URLs de plantilla no personalizadas.**
 - [x] Generador de contraseñas al crear entradas (longitud, símbolos, duplicados configurables). **Implementado: `lib/passwordGenerator.ts` con opciones persistidas en localStorage (longitud 8-64, mayúsculas/minúsculas/números/símbolos, evitar caracteres ambiguos) y aleatoriedad con `crypto.getRandomValues` sin sesgo de módulo; el botón de generar usa las opciones guardadas en los campos password/secret de las plantillas y en los campos personalizados de esos tipos, con popover de ajustes (`GeneratorSettings`) al lado de cada botón.**
 - [ ] Acción de doble clic configurable (copiar URL / abrir en navegador) y minimizar a bandeja al abrir URL. **Parcial (2026-12-26): la acción de doble clic quedó implementada en Ajustes → Gestión de entradas (ninguna / copiar la URL / abrir en el navegador); `handleEntryDoubleClick` en `App.tsx` resuelve el campo `url` de la plantilla y usa `openExternalUrl` (`@tauri-apps/plugin-opener`, con fallback a `window.open` fuera de Tauri). Falta minimizar a bandeja al abrir URL (requiere el plugin de bandeja de Tauri).**
-- [ ] Tamaño de fuente, estilo de iconos del toolbar, mostrar/ocultar toolbar y menubar. **Parcial (2026-12-26): el tamaño de fuente quedó implementado en Ajustes → Interfaz (pequeña/mediana/grande vía `html[data-font-size]` con `zoom` sobre `body`, porque el CSS base está todo en px). El estilo de iconos del toolbar y mostrar/ocultar toolbar/menubar siguen diferidos: son conceptos de KeePassXC que no mapean directo a esta UI y necesitan diseño propio.**
+- [ ] Tamaño de fuente, estilo de iconos del toolbar, mostrar/ocultar toolbar y menubar. **Parcial (2026-12-26): el tamaño de fuente quedó implementado en Ajustes → Interfaz (pequeña/mediana/grande vía `html[data-font-size]` con `zoom` sobre `body`, porque el CSS base está todo en px). El estilo de iconos del toolbar quedó implementado (2026-12-28): `toolbarButtonStyle` en `lib/settings.ts` («Solo iconos» / «Iconos y texto») agrega etiquetas junto a los iconos de la topbar (idioma, tema, documentación, ajustes). Mostrar/ocultar toolbar y menubar siguen diferidos: Vaultix no tiene menubar y ocultar la topbar cortaría el acceso a Ajustes/Documentación, así que necesitan diseño propio.**
 - [x] Atajos personalizables (hoy solo `Ctrl/Cmd+K` para buscar está fijo). **Implementado (2026-12-26): Ajustes → Atajos (`lib/settings.ts` con `formatShortcut`/`shortcutMatches`) para "Buscar en el vault" (default `mod+k`) y "Bloquear la bóveda" (default `mod+shift+l`), con grabación de combinaciones (requiere Ctrl/⌘ como modificadora, Esc cancela), botón para desactivar y el hint de búsqueda mostrando la combinación actual. Los atajos globales del sistema operativo quedan fuera (pedirían el plugin global-shortcut de Tauri).**
 - [x] Selector explícito de idioma en Ajustes (hoy: detección del sistema + toggle manual ES/EN). **Implementado (2026-12-26): selector Español/Inglés en Ajustes → General sobre `useI18n`; se mantienen la detección del sistema y el toggle de la topbar.**
 
 ### Oleada 4 — Documentación formal (técnica y de usuario)
-- [ ] Manual de usuario: documentación formal para usuarios finales (instalación, desbloqueo, creación y apertura de bóvedas, gestión de entradas, búsqueda, plantilla y campos, generador de contraseñas, Ajustes, copias de seguridad, atajos y solución de problemas), en español e inglés, en `docs/`.
-- [ ] Gráficos de flujos: diagramas de los flujos principales (desbloqueo con keychain, guardado con backup y rotación, re-derivación de KDF, aviso de cambios externos, bloqueo por inactividad/sesión) en Mermaid, embebidos en la documentación.
-- [ ] Documentación técnica formal: arquitectura (workspace Rust, crates, puente Tauri y comandos), modelo de datos KDBX y mapeo de campos, decisiones de seguridad (KDF, keychain, backups) e interop con KeePassXC/KeePassDX.
+- [x] Manual de usuario: documentación formal para usuarios finales (instalación, desbloqueo, creación y apertura de bóvedas, gestión de entradas, búsqueda, plantilla y campos, generador de contraseñas, Ajustes, copias de seguridad, atajos y solución de problemas), en español e inglés, en `docs/`. **Implementado (2026-12-27): `docs/MANUAL-USUARIO.md` (ES) y `docs/MANUAL-USUARIO-EN.md` (EN), con 12 secciones cada uno: instalación por plataforma (AppImage/MSI/NSIS/DMG y desde código), primer arranque y keychain, interfaz, CRUD de entradas, las 16 plantillas (TOTP, passkeys `KPEX_PASSKEY_*`, Wi-Fi con QR `WIFI:`), búsqueda, las 4 pestañas de Ajustes, backups rotativos, seguridad (bloqueo manual/inactividad/sesión, re-derivación de KDF, cambios externos, qué se guarda y dónde), actualizaciones, tabla de solución de problemas e interop.**
+- [x] Gráficos de flujos: diagramas de los flujos principales (desbloqueo con keychain, guardado con backup y rotación, re-derivación de KDF, aviso de cambios externos, bloqueo por inactividad/sesión) en Mermaid, embebidos en la documentación. **Implementado (2026-12-27): los cinco diagramas Mermaid están embebidos en `docs/ARQUITECTURA.md` §7 (desbloqueo con keychain, guardado con backup+rotación, re-derivación de KDF, aviso de cambios externos, bloqueo por inactividad/sesión), verificados contra el código real (`commands.rs`, `vault.rs`, `file_watch.rs`, `session_lock.rs`, `idleLock.ts`, `sessionLock.ts`).**
+- [x] Documentación técnica formal: arquitectura (workspace Rust, crates, puente Tauri y comandos), modelo de datos KDBX y mapeo de campos, decisiones de seguridad (KDF, keychain, backups) e interop con KeePassXC/KeePassDX. **Implementado (2026-12-27): `docs/ARQUITECTURA.md` con resumen y principios, workspace, backend Rust (estado, los 18 comandos Tauri, los 2 eventos y los módulos de apoyo), frontend, modelo de datos KDBX y mapeo (marcadores `vaultix.*`, etiquetas slugificadas, TOTP, passkeys, criptografía), 9 decisiones de seguridad, los 5 flujos en Mermaid, resumen de interop, rendimiento/pruebas y deuda conocida.**
 
 Quedan fuera de alcance salvo decisión explícita posterior: integración con navegador (extensión), sync LAN/la nube y las pestañas Integration / Server-Service Integration de KeePassXC.
 
@@ -193,7 +193,72 @@ Lotes entregados después de cerrar la Fase 1 (commits en `main`):
   botón de guardar del editor con estado "Guardando cambios" y cierre del editor solo tras resolver.
 - **`fb80d1a` — cierre documental:** README a "Fase 1 completada", matriz de interop omitida por
   decisión y backlog de ajustes avanzados en §10.
+- **Documentación formal (Oleada 4, 2026-12-27):** `docs/MANUAL-USUARIO.md` +
+  `docs/MANUAL-USUARIO-EN.md` (manual de usuario ES/EN) y `docs/ARQUITECTURA.md`
+  (documentación técnica con los cinco flujos en Mermaid embebidos en §7). Escritos
+  sobre el código real verificado con `graft` (comandos Tauri, `vault_transform_kdf`,
+  `transform_key`, `file_watch`, `session_lock`, `idleLock`, `settings`, plantillas).
+- **Documentación dentro de la app (2026-12-27):** botón **Documentación** en la topbar
+  que abre `DocsModal`, renderizando el manual de usuario con `react-markdown` +
+  `remark-gfm` en el idioma de la app (ES/EN). Los manuales se empaquetan con Vite
+  (`?raw`) vía el alias `@docs`: Vite 8 no resuelve imports relativos fuera de la raíz
+  del proyecto, así que el alias apunta a la ruta absoluta de `docs/` y vitest los
+  inlinea con `test.server.deps.inline`. Los enlaces no-http se desactivan (no se
+  navega dentro del webview). Tests: `DocsModal.test.tsx` (4 casos).
+- **Paridad de Ajustes con KeePassXC + capturas del manual (2026-12-28):** nueva pestaña
+  **Seguridad** (limpiar portapapeles a 10/20/30/60 s, bloqueo por inactividad 1–60 min,
+  bloqueo al minimizar, bloqueo al bloquear la sesión del sistema, ocultar TOTP, ocultar
+  notas), dos opciones nuevas en **General** (minimizar al desbloquear, sugerencias de
+  autocompletado), cinco atajos sobre la entrada seleccionada (nueva entrada, eliminar,
+  copiar contraseña, copiar usuario, alternar favorito; se ignoran mientras se escribe en
+  un campo de texto) y en **Interfaz** las opciones viables de la UI de KeePassXC
+  (mostrar contraseñas en color según fuerza — `lib/strength.ts` —, notas monoespaciadas,
+  minimizar en vez de salir al cerrar — `onCloseRequested` + `preventDefault` — y
+  «Restablecer ajustes por defecto…» con confirmación en dos pasos). Quedan fuera, como
+  funciones enteras de Fase 2/3 o sin equivalente: bandeja del sistema, barra de menús,
+  Auto-Type, integración con navegadores, KeeShare, SSH agent y Secret Service (el manual
+  lo documenta). Tauri v2 no expone evento de minimizado: se detecta con `onResized` a
+  0×0 más `visibilitychange` (`src/lib/window.ts`). 16 capturas en `docs/img/` (ES/EN:
+  bloqueo, ventana principal, cinco pestañas de Ajustes y visor de documentación),
+  generadas con Playwright contra un `__TAURI_INTERNALS__` mockeado; los manuales las
+  referencian con rutas relativas y `DocsModal` las bundlea con `import.meta.glob(…?url)`
+  remapeando por nombre de archivo (también funcionan en GitHub). Tests: 131 en total.
+- **Papelera para archivos de bóveda + persistencia de plantillas del diseñador
+  (2026-12-28):** el comando `file_trash` (crate `trash`) cierra el item de papelera
+  de la Oleada 2 (ver checkbox arriba). Las plantillas del diseñador dejan de vivir
+  solo en memoria: el módulo `custom_templates.rs` persiste un JSON
+  (`custom_templates.json` en el dir de configuración) con comandos
+  `custom_templates_list`/`custom_templates_save` (upsert por id, solo ids
+  `custom-…`); App las carga al arrancar y las mezcla con las integradas al desbloquear.
+  Tests: `trash_tests` en `commands.rs` (validaciones y papelera XDG real con
+  HOME/XDG_DATA_HOME sobretemporales), `custom_templates.rs` (round-trip, upsert,
+  basura tolerada), `FileLibraryModal.test.tsx` nuevo y dos casos en
+  `LockScreen.test.tsx`. Tests: 135 en total.
 
 Notas para fases futuras: el costo del KDF en bóvedas existentes queda fijado por el header (un
 re-cifrado con otros parámetros sería la palanca); el autoguardado y los backups rotativos están
 en §10 (oleada 2).
+
+## 12. Backlog — cabecera del README y presentación (agregado 2026-12-28)
+
+Elementos tomados de una captura de referencia de README con badges estilo shields y
+selector de idioma en la cabecera, adaptados a Vaultix:
+
+- [x] **Fila de badges estilo shields** al inicio del README: stack (`Rust`, `Tauri 2`),
+  formato (`KDBX 4.1`), plataformas (`Windows · macOS · Linux`), interop
+  (`KeePassXC · KeePassDX`) y licencia (`GPL-3.0` enlazando a `LICENSE`).
+  **Implementado (2026-12-28): badges estáticos de shields.io centrados bajo el
+  tagline del README (stack, formato, plataformas, interop, licencia); el badge del
+  stack enlaza a rust-lang.org y el de licencia al archivo `LICENSE`.**
+- [x] **Selector español/inglés** en la cabecera del README (botones `ENGLISH` /
+  `ESPAÑOL` al estilo de la captura): partir la documentación en `README.md`
+  (español, el actual) y `README.en.md` (inglés, traducido), cada uno con el
+  selector enlazando al otro; la versión en español sigue siendo la canónica para
+  el render de GitHub. **Implementado (2026-12-28): `README.en.md` creado con la
+  traducción completa y selector `for-the-badge` en ambos READMEs (en el ES el
+  ENGLISH enlaza al EN y viceversa; el badge de la versión actual queda sin enlace).**
+- [ ] Mantener badges y selector sincronizados al cambiar versión o plataformas
+  (checklist manual en la revisión de cada lote).
+
+Queda fuera: badges dinámicos desde CI (el proyecto aún no tiene CI) y traducción
+automática del README.

@@ -10,6 +10,19 @@
 </p>
 
 <p align="center">
+  <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/stack-Rust%20%2B%20Tauri%202-1c1c1c?logo=rust&logoColor=white" alt="Stack: Rust + Tauri 2"></a>
+  <img src="https://img.shields.io/badge/format-KDBX%204.1-4a90d9" alt="Formato: KDBX 4.1">
+  <img src="https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-555555" alt="Plataformas: Windows, macOS y Linux">
+  <img src="https://img.shields.io/badge/interop-KeePassXC%20%C2%B7%20KeePassDX-3da639" alt="Interop: KeePassXC y KeePassDX">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="Licencia: GPL-3.0"></a>
+</p>
+
+<p align="center">
+  <a href="README.en.md"><img src="https://img.shields.io/badge/ENGLISH-2f855a?style=for-the-badge" alt="Read in English"></a>
+  <img src="https://img.shields.io/badge/ESPA%C3%91OL-4a5568?style=for-the-badge" alt="Español (versión actual)">
+</p>
+
+<p align="center">
   <img src="assets/banner.svg" alt="Vaultix — Tus secretos, todas tus formas." width="100%">
 </p>
 
@@ -30,17 +43,26 @@ recientes. Cerrada: empaquetado verificado; la verificación manual de interop s
 Trabajo completado después del cierre (ver `docs/PLAN-FASE-1.md` §11): i18n ES/EN con detección
 del idioma del sistema y tema claro/oscuro, auto-detección de plantilla por campos característicos,
 correcciones del tema oscuro en formularios y una pasada de performance (KDF fuera de los workers
-async, hasta 4 lanes de Argon2 en bóvedas nuevas, feedback de guardado en el editor).
+async, hasta 4 lanes de Argon2 en bóvedas nuevas, feedback de guardado en el editor). En una
+segunda tanda: pantalla de Ajustes (General/Seguridad/Atajos/Gestión de entradas/Interfaz), copias de
+seguridad rotativas, aviso de cambios externos del archivo, generador de contraseñas configurable,
+re-derivación de parámetros KDF por bóveda, keychain del sistema para recordar la contraseña,
+bloqueo por inactividad y al bloquear la sesión (Linux), sugerencias de autocompletado,
+papelera del sistema para los archivos de bóveda y persistencia de las plantillas del
+diseñador, y documentación formal (`docs/MANUAL-USUARIO.md`, `docs/MANUAL-USUARIO-EN.md`,
+`docs/ARQUITECTURA.md`) con 16 capturas en `docs/img/` (ES/EN) que también se renderizan dentro
+del visor de documentación de la app.
 
 - `cargo test --workspace` → verde (core + app Tauri).
-- `npm test` → 52 tests de UI pasan (jsdom, con mocks de Tauri como fixtures).
+- `npm test` → 137 tests de UI pasan (jsdom, con mocks de Tauri como fixtures).
 - `npm run typecheck` y `npm run build` → pasan.
 - Apertura y creación de bóvedas reales con contraseña maestra y keyfile (raw/hex).
 - CRUD de entradas real: crear, editar, eliminar, favoritos y etiquetas con auto-guardado.
 - Plantillas dinámicas con campos protegidos, passkeys (`KPEX_PASSKEY_*`), TOTP y campos
   personalizados; mapeo a claves estándar de KeePass para interop.
 - El desbloqueo con YubiKey y passkey del teléfono sigue **simulado en la UI** (fase posterior).
-- Las plantillas personalizadas del diseñador son solo en memoria (persistencia futura).
+- Las plantillas personalizadas del diseñador se persisten en el directorio de
+  configuración del sistema (`custom_templates.json`).
 - Los mocks de datos quedan únicamente como fixtures de tests.
 
 ### Funcionalidades de la app
@@ -122,7 +144,7 @@ apps/desktop/               App Tauri (React + TypeScript + Vite)
   src/lib/                  Puente Tauri, mapeo KDBX↔UI, formateo, TOTP, IDs y secretos
   src-tauri/                Backend Rust: comandos Tauri, mapping, WiFi, recientes, bundle
 crates/vaultix-core/        Core KDBX 4.1: apertura/creación/guardado, keyfiles, errores
-docs/                       Plan de Fase 1 y matriz de verificación de interop
+docs/                       Plan de Fase 1, matriz de interop, manual de usuario (ES/EN) y arquitectura
 assets/                     Logo y banner para el README
 spikes/kdbx-roundtrip/      Round-trip KDBX 4.1 con el crate keepass
 spikes/yubikey-mock/        Algoritmo challenge-response compatible con KeePassXC
@@ -152,12 +174,10 @@ spikes/sync-conflict/       Política de conflictos y merge
 
 ## Próximos pasos
 
-1. Ejecutar el backlog de la Fase 2 (`docs/PLAN-FASE-1.md` §10): bloqueo por inactividad, KDF ajustable por bóveda, keychain del sistema y SSH agent.
-2. Persistir las plantillas personalizadas del diseñador (hoy solo en memoria).
-3. Reemplazar los mocks de YubiKey y passkey por flujos nativos (Fase 2).
-4. Implementar sync y extensión de navegador (Fase 3+).
-5. Añadir importación/exportación y campos binarios/adjuntos.
-6. Completar documentación de arquitectura y seguridad en `docs/`.
+1. Terminar el backlog restante de `docs/PLAN-FASE-1.md` §10: SSH agent (KeeAgent), Auto-Type, minimizar a bandeja al abrir URL, estilo de iconos del toolbar / ocultar toolbar-menubar y bloqueo por sesión del sistema en macOS/Windows.
+2. Reemplazar los mocks de YubiKey y passkey por flujos nativos (Fase 2).
+3. Implementar sync y extensión de navegador (Fase 3+).
+4. Añadir importación/exportación y campos binarios/adjuntos.
 
 ## Licencia
 
