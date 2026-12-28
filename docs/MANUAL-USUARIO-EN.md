@@ -272,6 +272,8 @@ Opened from the topbar gear. Five tabs:
   a monospaced font.
 - **Minimize instead of exiting when the window is closed:** closing the window hides
   the app instead of quitting it (off by default).
+- **Show the system tray icon:** enables or disables the tray icon (its menu shows or
+  hides the window, locks the vault and quits).
 - **Reset settings to default…:** restores every setting to its initial value (asks
   for confirmation before applying).
 
@@ -282,7 +284,8 @@ SSH agent and Secret Service (full Phase 2/3 features).
 **System tray:** Vaultix shows a tray icon with three actions: show or hide the
 window, lock the vault, and quit. When an entry's double-click action is "open in
 browser", the window hides to the tray after opening the link, whenever the desktop
-environment provides a tray. (Tray menu items are shown in Spanish for now.)
+environment provides a tray. The menu is translated along with the interface language,
+and the icon can be disabled in Settings → Interface.
 
 Interface preferences are stored in the app profile (`localStorage`); backup settings
 and the remembered key live in the system configuration directory.

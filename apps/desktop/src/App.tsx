@@ -13,6 +13,8 @@ import {
   entryUpdate,
   openExternalUrl,
   trayActive,
+  traySetEnabled,
+  traySetMenu,
   vaultClose,
   vaultCreate,
   vaultOpen,
@@ -114,6 +116,17 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  // Sincroniza el ajuste `trayIcon` con el backend y traduce el menú de la
+  // bandeja en cada cambio de idioma.
+  useEffect(() => {
+    traySetEnabled(settings.trayIcon).catch(() => undefined);
+    traySetMenu({
+      main: t("Mostrar u ocultar la ventana"),
+      lock: t("Bloquear la bóveda"),
+      quit: t("Salir"),
+    }).catch(() => undefined);
+  }, [t]);
 
   useEffect(() => {
     if (!toast) return;
@@ -481,6 +494,9 @@ export default function App() {
   }
 
   function handleSettingsChange(patch: Partial<Settings>) {
+    if (patch.trayIcon !== undefined) {
+      traySetEnabled(patch.trayIcon).catch(() => undefined);
+    }
     setSettings((current) => {
       const next: Settings = {
         ...current,

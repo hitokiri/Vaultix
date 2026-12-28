@@ -1,5 +1,6 @@
 use std::sync::{Arc, Mutex};
 
+use tauri::tray::TrayIcon;
 use vaultix_core::Vault;
 
 use crate::file_watch::FileWatcher;
@@ -16,4 +17,6 @@ pub struct AppState {
     pub watcher: Arc<FileWatcher>,
     /// `true` cuando el icono de la bandeja del sistema se construyó con éxito.
     pub tray_active: Mutex<bool>,
+    /// Icono de la bandeja cuando está disponible (para cambiar menú y visibilidad).
+    pub tray: Mutex<Option<TrayIcon<tauri::Wry>>>,
 }

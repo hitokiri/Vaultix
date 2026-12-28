@@ -241,8 +241,9 @@ Lotes entregados después de cerrar la Fase 1 (commits en `main`):
   estado vive en `AppState.tray_active` y se expone con el comando `tray_active`. Con
   la acción de doble clic «abrir en el navegador», `App.tsx` oculta la ventana tras
   `openExternalUrl` si la bandeja está activa (`hideWindow` en `lib/window.ts`).
-  Queda pendiente: i18n del menú de la bandeja (etiquetas fijas en español por ahora)
-  y un ajuste para desactivar el icono.
+  El menú de la bandeja se traduce con el idioma de la interfaz (comando
+  `tray_set_menu` en cada cambio de idioma) y el icono se puede desactivar con el
+  ajuste `trayIcon` (Ajustes → Interfaz, comando `tray_set_enabled`).
 
 Notas para fases futuras: el costo del KDF en bóvedas existentes queda fijado por el header (un
 re-cifrado con otros parámetros sería la palanca); el autoguardado y los backups rotativos están

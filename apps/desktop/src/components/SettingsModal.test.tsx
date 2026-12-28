@@ -251,13 +251,14 @@ describe("SettingsModal", () => {
     expect(screen.getByRole("checkbox", { name: "Ocultar las notas en el detalle de la entrada" })).toBeInTheDocument();
   });
 
-  it("la pestaña Interfaz ofrece color de contraseña, monoespaciada, minimizar al cerrar y restablecer", () => {
+  it("la pestaña Interfaz ofrece color de contraseña, monoespaciada, bandeja, minimizar al cerrar y restablecer", () => {
     const { onChange } = renderModal();
 
     fireEvent.click(screen.getByRole("tab", { name: "Interfaz" }));
 
     expect(screen.getByRole("checkbox", { name: "Mostrar contraseñas en color" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Usar fuente monoespaciada para notas" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Mostrar el icono de la bandeja del sistema" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Minimizar en vez de salir al cerrar la ventana" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Restablecer ajustes por defecto…" })).toBeInTheDocument();
 
@@ -265,6 +266,9 @@ describe("SettingsModal", () => {
       target: { value: "icons-text" },
     });
     expect(onChange).toHaveBeenCalledWith({ toolbarButtonStyle: "icons-text" });
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Mostrar el icono de la bandeja del sistema" }));
+    expect(onChange).toHaveBeenCalledWith({ trayIcon: false });
   });
 
   it("restablecer exige confirmación y devuelve los valores por defecto", () => {

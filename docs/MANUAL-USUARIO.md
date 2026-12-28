@@ -283,6 +283,9 @@ Se abren con el engranaje de la topbar. Tienen cinco pestañas:
   claves privadas) con fuente monoespaciada.
 - **Minimizar en vez de salir al cerrar la ventana:** cerrar la ventana oculta la app
   en lugar de terminarla (desactivado por defecto).
+- **Mostrar el icono de la bandeja del sistema:** activa o desactiva el icono de la
+  bandeja (desactivado solo si lo desmarcas; su menú permite mostrar u ocultar la
+  ventana, bloquear la bóveda y salir).
 - **Restablecer ajustes por defecto…:** vuelve todos los ajustes a sus valores
   iniciales (pide confirmación antes de aplicar).
 
@@ -295,6 +298,8 @@ Auto-Type, integración con navegadores, KeeShare, SSH agent y Secret Service
 mostrar u ocultar la ventana, bloquear la bóveda y salir. Con la acción de doble clic
 de una entrada en «abrir en el navegador», la ventana se oculta a la bandeja después de
 abrir el enlace, siempre que la bandeja esté disponible en el entorno de escritorio.
+El menú se traduce con el idioma de la interfaz y el icono puede desactivarse en
+Ajustes → Interfaz.
 
 Las preferencias de la interfaz se guardan en el perfil de la app
 (`localStorage`); los ajustes de copias de seguridad y la llave recordada viven en el

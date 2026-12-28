@@ -419,6 +419,23 @@ pub fn tray_active(state: State<'_, AppState>) -> bool {
     state.tray_active.lock().map_or(false, |active| *active)
 }
 
+#[tauri::command]
+pub fn tray_set_enabled(app: AppHandle, enabled: bool) {
+    crate::tray::set_enabled(&app, enabled);
+}
+
+#[tauri::command]
+pub fn tray_set_menu(app: AppHandle, main: String, lock: String, quit: String) {
+    crate::tray::set_menu(
+        &app,
+        crate::tray::TrayLabels {
+            toggle: main,
+            lock,
+            quit,
+        },
+    );
+}
+
 fn parse_entry_id(id: &str) -> Result<EntryId, String> {
     Uuid::parse_str(id)
         .map(EntryId::from)

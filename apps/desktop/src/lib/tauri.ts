@@ -155,6 +155,18 @@ export function trayActive(): Promise<boolean> {
   return invoke("tray_active");
 }
 
+export function traySetEnabled(enabled: boolean): Promise<void> {
+  return invoke("tray_set_enabled", { enabled });
+}
+
+export function traySetMenu(labels: {
+  main: string;
+  lock: string;
+  quit: string;
+}): Promise<void> {
+  return invoke("tray_set_menu", labels);
+}
+
 /** Plantillas personalizadas persistidas del diseñador (JSON en el dir de config). */
 export function customTemplatesList(): Promise<Template[]> {
   return invoke<Template[]>("custom_templates_list");

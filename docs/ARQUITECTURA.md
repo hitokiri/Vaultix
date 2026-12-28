@@ -66,7 +66,7 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   sistema, Linux) y `file_watch::spawn` (cambios externos del archivo), y construye el
   icono de la bandeja del sistema (`tray.rs`, best-effort: sin bandeja disponible la
   app sigue solo con ventana).
-- `invoke_handler` registra los 22 comandos de la tabla siguiente.
+- `invoke_handler` registra los 24 comandos de la tabla siguiente.
 
 ### 3.2 Comandos Tauri (RPC frontend ↔ backend)
 
@@ -87,6 +87,7 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
 | `file_trash` | Mueve un `.kdbx` a la papelera del SO (crate `trash`); rechaza inexistentes, extensiones distintas y la bóveda abierta. |
 | `custom_templates_list/save` | Lee/escribe `custom_templates.json` del dir de configuración (plantillas del diseñador; upsert por id, solo prefijo `custom-`). |
 | `tray_active` | Indica si el icono de la bandeja del sistema se construyó (`AppState.tray_active`). |
+| `tray_set_enabled/set_menu` | Activa o desactiva la visibilidad del icono (ajuste `trayIcon`) y reemplaza las etiquetas del menú al cambiar de idioma. |
 
 ### 3.3 Eventos Tauri (backend → frontend)
 
@@ -116,7 +117,8 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   acepta ids con prefijo `custom-`, `save` escribe pretty-print.
 - **`tray.rs`** — icono de la bandeja del sistema (feature `tray-icon` de Tauri) con
   menú mostrar/ocultar, bloquear la bóveda (reutiliza el evento
-  `system-session-lock`) y salir; best-effort y su estado en `AppState.tray_active`.
+  `system-session-lock`) y salir; best-effort, con `set_visible`/`set_menu` para el
+  ajuste `trayIcon` y el i18n; su estado en `AppState.tray`/`tray_active`.
 
 ## 4. Frontend (src)
 

@@ -731,6 +731,20 @@ export function SettingsModal({
               <label className="checkbox-row">
                 <input
                   type="checkbox"
+                  checked={settings.trayIcon}
+                  onChange={(event) => onChange({ trayIcon: event.target.checked })}
+                />
+                <span>{t("Mostrar el icono de la bandeja del sistema")}</span>
+              </label>
+              <p className="modal-hint">
+                {t(
+                  "El menú de la bandeja permite mostrar u ocultar la ventana, bloquear la bóveda y salir.",
+                )}
+              </p>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
                   checked={settings.minimizeOnClose}
                   onChange={(event) => onChange({ minimizeOnClose: event.target.checked })}
                 />

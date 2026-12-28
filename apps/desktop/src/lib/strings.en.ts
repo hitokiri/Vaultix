@@ -500,4 +500,9 @@ export const EN_STRINGS: Record<string, string> = {
   "Formato del nombre": "Name format",
   "Placeholders disponibles: {name}, {date}, {time} y {ext}.":
     "Available placeholders: {name}, {date}, {time} and {ext}.",
+  "Mostrar el icono de la bandeja del sistema": "Show the system tray icon",
+  "El menú de la bandeja permite mostrar u ocultar la ventana, bloquear la bóveda y salir.":
+    "The tray menu lets you show or hide the window, lock the vault and quit.",
+  "Mostrar u ocultar la ventana": "Show or hide the window",
+  "Salir": "Quit",
 };

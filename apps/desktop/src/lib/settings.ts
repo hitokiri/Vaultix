@@ -24,6 +24,7 @@ export interface Settings {
   hideTotp: boolean;
   hideNotes: boolean;
   monospaceNotes: boolean;
+  trayIcon: boolean;
   passwordStrengthColor: boolean;
   minimizeOnClose: boolean;
   toolbarButtonStyle: ToolbarButtonStyle;
@@ -52,6 +53,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hideTotp: false,
   hideNotes: false,
   monospaceNotes: false,
+  trayIcon: true,
   passwordStrengthColor: true,
   minimizeOnClose: false,
   toolbarButtonStyle: "icons",
@@ -143,6 +145,7 @@ function normalizeSettings(raw: unknown): Settings {
     hideTotp: bool(parsed.hideTotp, base.hideTotp),
     hideNotes: bool(parsed.hideNotes, base.hideNotes),
     monospaceNotes: bool(parsed.monospaceNotes, base.monospaceNotes),
+    trayIcon: bool(parsed.trayIcon, base.trayIcon),
     passwordStrengthColor: bool(parsed.passwordStrengthColor, base.passwordStrengthColor),
     minimizeOnClose: bool(parsed.minimizeOnClose, base.minimizeOnClose),
     toolbarButtonStyle: TOOLBAR_BUTTON_STYLES.includes(

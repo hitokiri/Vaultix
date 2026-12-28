@@ -33,6 +33,7 @@ pub fn run() {
             session: Mutex::new(None),
             watcher: Arc::new(FileWatcher::default()),
             tray_active: Mutex::new(false),
+            tray: Mutex::new(None),
         })
         .setup(|app| {
             session_lock::spawn(app.handle().clone());
@@ -62,6 +63,8 @@ pub fn run() {
             commands::custom_templates_list,
             commands::custom_templates_save,
             commands::tray_active,
+            commands::tray_set_enabled,
+            commands::tray_set_menu,
             keychain::keychain_available,
             keychain::keychain_store,
             keychain::keychain_read,
