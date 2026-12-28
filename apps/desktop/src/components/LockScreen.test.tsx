@@ -13,6 +13,7 @@ vi.mock("../lib/tauri", async (importOriginal) => {
     keychainStore: vi.fn(),
     keychainDelete: vi.fn(),
     recentList: vi.fn(),
+    fileTrash: vi.fn(),
     pickSaveLocation: vi.fn(),
   };
 });
@@ -151,5 +152,33 @@ describe("LockScreen · keychain del sistema", () => {
 
     await waitFor(() => expect(onRealUnlock).toHaveBeenCalled());
     expect(tauri.keychainStore).not.toHaveBeenCalled();
+  });
+});
+describe("LockScreen · papelera del sistema", () => {
+  it("mueve el archivo a la papelera tras confirmar y refresca los recientes", async () => {
+    mockTauri();
+    vi.mocked(tauri.fileTrash).mockResolvedValue(undefined);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    renderWithProviders(<LockScreen vaultName="" onUnlock={vi.fn()} onRealUnlock={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Buscar archivo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mover a la papelera" }));
+
+    await waitFor(() => expect(tauri.fileTrash).toHaveBeenCalledWith("/home/hiko/coins.kdbx"));
+    expect(await screen.findByText("Archivo movido a la papelera")).toBeInTheDocument();
+    confirm.mockRestore();
+  });
+
+  it("no toca el archivo si se cancela la confirmación", async () => {
+    mockTauri();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    renderWithProviders(<LockScreen vaultName="" onUnlock={vi.fn()} onRealUnlock={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Buscar archivo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mover a la papelera" }));
+
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    expect(tauri.fileTrash).not.toHaveBeenCalled();
+    confirm.mockRestore();
   });
 });

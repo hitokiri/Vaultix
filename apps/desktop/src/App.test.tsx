@@ -6,6 +6,8 @@ import { mockTotpCode } from "./lib/format";
 import {
   backupSettingsGet,
   backupSettingsSet,
+  customTemplatesList,
+  customTemplatesSave,
   entriesList,
   entryCreate,
   entryDelete,
@@ -31,10 +33,13 @@ vi.mock("./lib/tauri", async (importOriginal) => {
     ...actual,
     backupSettingsGet: vi.fn(),
     backupSettingsSet: vi.fn(),
+    customTemplatesList: vi.fn(),
+    customTemplatesSave: vi.fn(),
     entriesList: vi.fn(),
     entryCreate: vi.fn(),
     entryDelete: vi.fn(),
     entryUpdate: vi.fn(),
+    fileTrash: vi.fn(),
     pickKdbxFile: vi.fn(),
     pickKeyfile: vi.fn(),
     pickSaveLocation: vi.fn(),
@@ -171,6 +176,8 @@ describe("Vaultix desktop (Tauri real)", () => {
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
     });
     vi.mocked(recentList).mockResolvedValue(RECENTS);
+    vi.mocked(customTemplatesList).mockResolvedValue([]);
+    vi.mocked(customTemplatesSave).mockResolvedValue(undefined);
     vi.mocked(vaultOpen).mockResolvedValue(VAULT_INFO);
     vi.mocked(vaultCreate).mockResolvedValue(VAULT_INFO);
     vi.mocked(vaultClose).mockResolvedValue(undefined);
@@ -607,5 +614,21 @@ describe("Vaultix desktop (Tauri real)", () => {
     fireEvent.doubleClick(githubEntry);
 
     expect(await screen.findByText(/copiado/)).toBeInTheDocument();
+  });
+
+  it("etiqueta los botones del toolbar cuando el estilo lo pide", async () => {
+    window.localStorage.setItem(
+      "vaultix.settings",
+      JSON.stringify({ toolbarButtonStyle: "icons-text" }),
+    );
+    await unlockVault();
+
+    expect(document.querySelectorAll(".topbar-actions .toolbar-label")).toHaveLength(4);
+  });
+
+  it("por defecto el toolbar muestra solo iconos", async () => {
+    await unlockVault();
+
+    expect(document.querySelectorAll(".topbar-actions .toolbar-label")).toHaveLength(0);
   });
 });

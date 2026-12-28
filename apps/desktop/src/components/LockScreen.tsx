@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { type VaultFile } from "../data/files";
 import {
+  fileTrash,
   keychainAvailable,
   keychainDelete,
   keychainRead,
@@ -86,6 +87,34 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
       cancelled = true;
     };
   }, []);
+
+  async function refreshRecents(): Promise<void> {
+    const recents = await recentList();
+    const mapped = recents.map(recentToFile);
+    setFiles(mapped);
+    setActiveFile((current) =>
+      current && mapped.some((file) => file.path === current.path)
+        ? current
+        : (mapped[0] ?? null),
+    );
+  }
+
+  async function handleTrashFile(file: VaultFile): Promise<void> {
+    if (
+      !window.confirm(
+        t("¿Mover “{name}” a la papelera? Podrás restaurarlo desde ahí.", { name: file.name }),
+      )
+    ) {
+      return;
+    }
+    try {
+      await fileTrash(file.path);
+      await refreshRecents();
+      setStatus(t("Archivo movido a la papelera"));
+    } catch (error) {
+      setStatus(typeof error === "string" ? error : t("No se pudo mover el archivo a la papelera"));
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -433,6 +462,7 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock }: LockScreenProp
           files={files}
           activeFileId={activeFile?.id ?? ""}
           onSelect={selectFile}
+          onTrash={(file) => void handleTrashFile(file)}
           onBrowse={() => void handleBrowse()}
           onCreate={() => {
             setShowFileLibrary(false);

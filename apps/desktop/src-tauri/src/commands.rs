@@ -366,6 +366,54 @@ pub async fn wifi_connect(
     wifi_connect_impl(&ssid, &password, &security)
 }
 
+/// Mueve un archivo `.kdbx` a la papelera del sistema operativo (nunca lo
+/// borra de forma permanente) y rechaza la bóveda actualmente abierta.
+fn trash_path(target: &Path, open_vault: Option<&Path>) -> CommandResult<()> {
+    if !target.exists() {
+        return Err("El archivo ya no existe".to_string());
+    }
+    if target.extension().and_then(|ext| ext.to_str()) != Some("kdbx") {
+        return Err("Solo se pueden mover a la papelera archivos .kdbx".to_string());
+    }
+    if open_vault == Some(target) {
+        return Err("Cierra la bóveda antes de mover su archivo a la papelera".to_string());
+    }
+    trash::delete(target).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn file_trash(path: String, state: State<'_, AppState>) -> CommandResult<()> {
+    let target = PathBuf::from(&path);
+    let open = {
+        let session = state.session.lock().map_err(|_| STATE_POISONED.to_string())?;
+        session.as_ref().map(|session| session.vault.path().to_path_buf())
+    };
+    trash_path(&target, open.as_deref())
+}
+
+#[tauri::command]
+pub async fn custom_templates_list(app: AppHandle) -> CommandResult<Vec<serde_json::Value>> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| NO_CONFIG_DIR.to_string())?;
+    Ok(crate::custom_templates::load(&config_dir))
+}
+
+#[tauri::command]
+pub async fn custom_templates_save(
+    app: AppHandle,
+    template: serde_json::Value,
+) -> CommandResult<()> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| NO_CONFIG_DIR.to_string())?;
+    let mut list = crate::custom_templates::load(&config_dir);
+    crate::custom_templates::upsert(&mut list, &template)?;
+    crate::custom_templates::save(&config_dir, &list)
+}
+
 fn parse_entry_id(id: &str) -> Result<EntryId, String> {
     Uuid::parse_str(id)
         .map(EntryId::from)
@@ -512,5 +560,51 @@ mod tests {
             })
             .is_ok()
         );
+    }
+}
+
+#[cfg(test)]
+mod trash_tests {
+    use super::trash_path;
+
+    #[test]
+    fn rejects_missing_non_kdbx_and_open_vault() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("no-existe.kdbx");
+        assert!(trash_path(&missing, None).is_err());
+
+        let txt = dir.path().join("notas.txt");
+        std::fs::write(&txt, "hola").unwrap();
+        assert!(trash_path(&txt, None).is_err());
+
+        let vault = dir.path().join("abierta.kdbx");
+        std::fs::write(&vault, "kdbx").unwrap();
+        assert!(trash_path(&vault, Some(&vault)).is_err());
+        assert!(vault.exists());
+    }
+
+    #[test]
+    fn moves_file_to_xdg_trash() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let file = home.join("vieja.kdbx");
+        std::fs::write(&file, "kdbx").unwrap();
+
+        unsafe {
+            std::env::set_var("HOME", &home);
+            std::env::set_var("XDG_DATA_HOME", home.join(".local/share"));
+        }
+        let result = trash_path(&file, None);
+        unsafe {
+            std::env::remove_var("HOME");
+            std::env::remove_var("XDG_DATA_HOME");
+        }
+
+        result.unwrap();
+        assert!(!file.exists());
+        let trash_files = home.join(".local/share/Trash/files/vieja.kdbx");
+        let trash_info = home.join(".local/share/Trash/info/vieja.kdbx.trashinfo");
+        assert!(trash_files.exists() || trash_info.exists());
     }
 }

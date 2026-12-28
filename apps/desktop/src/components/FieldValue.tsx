@@ -9,12 +9,14 @@ import {
   mockTotpCode,
 } from "../lib/format";
 import { useI18n } from "../lib/i18n";
+import { STRENGTH_CLASS, passwordStrength } from "../lib/strength";
 
 interface FieldValueProps {
   field: FieldDef;
   value: string;
   revealed: boolean;
   copied: boolean;
+  strengthColor?: boolean;
   onToggleReveal: () => void;
   onCopy: (label: string, value: string) => void;
 }
@@ -31,7 +33,13 @@ function copyValue(field: FieldDef, value: string): string {
   return value;
 }
 
-function renderValue(field: FieldDef, value: string, revealed: boolean, secret: boolean) {
+function renderValue(
+  field: FieldDef,
+  value: string,
+  revealed: boolean,
+  secret: boolean,
+  strengthColor: boolean,
+) {
   const { t } = useI18n();
   if (!value) return <span className="field-empty">{t("Sin valor")}</span>;
 
@@ -58,7 +66,11 @@ function renderValue(field: FieldDef, value: string, revealed: boolean, secret: 
     case "secret":
     case "cvv":
     case "pin":
-      return <span className="mono">{value}</span>;
+      return (
+        <span className={`mono ${strengthColor ? STRENGTH_CLASS[passwordStrength(value)] : ""}`}>
+          {value}
+        </span>
+      );
     case "privateKey":
       return <pre className="key-preview">{value}</pre>;
     case "date":
@@ -103,7 +115,15 @@ function renderValue(field: FieldDef, value: string, revealed: boolean, secret: 
   }
 }
 
-export function FieldValue({ field, value, revealed, copied, onToggleReveal, onCopy }: FieldValueProps) {
+export function FieldValue({
+  field,
+  value,
+  revealed,
+  copied,
+  strengthColor = false,
+  onToggleReveal,
+  onCopy,
+}: FieldValueProps) {
   const { t } = useI18n();
   const secret = isSecretField(field);
   const canCopy = Boolean(value) && (field.copyable || secret);
@@ -141,7 +161,9 @@ export function FieldValue({ field, value, revealed, copied, onToggleReveal, onC
           ) : null}
         </span>
       </div>
-      <div className="field-content">{renderValue(field, value, revealed, secret)}</div>
+      <div className="field-content">
+        {renderValue(field, value, revealed, secret, strengthColor)}
+      </div>
     </div>
   );
 }

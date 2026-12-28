@@ -25,6 +25,55 @@ export const EN_STRINGS: Record<string, string> = {
   "Nueva entrada": "New entry",
   "Idioma": "Language",
   "Tema": "Theme",
+  "Documentación": "Documentation",
+  "Limpiar el portapapeles después de": "Clear the clipboard after",
+  "Borra el valor copiado del portapapeles automáticamente.":
+    "Automatically erases the copied value from the clipboard.",
+  "{seconds} segundos": "{seconds} seconds",
+  "Bloquear por inactividad": "Lock on inactivity",
+  "Cierra la sesión tras ese tiempo sin actividad.": "Closes the session after that time without activity.",
+  "Bloquear la bóveda al minimizar la ventana": "Lock the vault when the window is minimized",
+  "Bloquear la bóveda al bloquear la sesión del sistema":
+    "Lock the vault when the system session is locked",
+  "Detección disponible en Linux; macOS y Windows llegan después.":
+    "Detection is available on Linux; macOS and Windows come later.",
+  "Ocultar TOTP en el detalle de la entrada": "Hide TOTP in the entry detail",
+  "Ocultar las notas en el detalle de la entrada": "Hide notes in the entry detail",
+  "Minimizar la ventana al desbloquear la bóveda": "Minimize the window when unlocking the vault",
+  "Mostrar sugerencias de autocompletado en los campos":
+    "Show autocomplete suggestions in fields",
+  "Eliminar la entrada seleccionada": "Delete the selected entry",
+  "Respeta la confirmación de Ajustes → Gestión de entradas.":
+    "Respects the confirmation setting in Settings → Entry Management.",
+  "Copiar la contraseña": "Copy the password",
+  "Copiar el usuario": "Copy the username",
+  "Alternar favorito": "Toggle favorite",
+  "De la entrada seleccionada.": "Of the selected entry.",
+  "Mostrar contraseñas en color": "Show passwords in color",
+  "Colorea la contraseña revelada según su fuerza.":
+    "Colors the revealed password by its strength.",
+  "Usar fuente monoespaciada para notas": "Use monospaced font for notes",
+  "Muestra los campos de texto largo con fuente monoespaciada.":
+    "Shows long text fields with a monospaced font.",
+  "Minimizar en vez de salir al cerrar la ventana":
+    "Minimize instead of exiting when the window is closed",
+  "Cerrar la ventana oculta la app en lugar de terminarla.":
+    "Closing the window hides the app instead of quitting it.",
+  "Restablecer ajustes": "Reset settings",
+  "Vuelve todos los ajustes de la app a sus valores iniciales.":
+    "Restores all app settings to their initial values.",
+  "Restablecer ajustes por defecto…": "Reset settings to default…",
+  "Confirmar restablecimiento": "Confirm reset",
+  "Mover a la papelera": "Move to trash",
+  "¿Mover “{name}” a la papelera? Podrás restaurarlo desde ahí.":
+    "Move “{name}” to trash? You can restore it from there.",
+  "Archivo movido a la papelera": "File moved to trash",
+  "No se pudo mover el archivo a la papelera": "Could not move the file to trash",
+  "Estilo de botones del toolbar": "Toolbar button style",
+  "Muestra etiquetas de texto junto a los iconos del toolbar.":
+    "Shows text labels next to the toolbar icons.",
+  "Solo iconos": "Icons only",
+  "Iconos y texto": "Icons and text",
 
   // Sidebar
   "Bóveda personal": "Personal vault",

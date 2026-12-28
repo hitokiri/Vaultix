@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Database, FilePlus2, Search, Upload, X } from "lucide-react";
+import { Check, Database, FilePlus2, Search, Trash2, Upload, X } from "lucide-react";
 import type { VaultFile } from "../data/files";
 import { useI18n } from "../lib/i18n";
 
@@ -7,6 +7,7 @@ interface FileLibraryModalProps {
   files: VaultFile[];
   activeFileId: string;
   onSelect: (file: VaultFile) => void;
+  onTrash: (file: VaultFile) => void;
   onBrowse: () => void;
   onCreate: () => void;
   onClose: () => void;
@@ -16,6 +17,7 @@ export function FileLibraryModal({
   files,
   activeFileId,
   onSelect,
+  onTrash,
   onBrowse,
   onCreate,
   onClose,
@@ -73,25 +75,35 @@ export function FileLibraryModal({
         <div className="file-list">
           {filteredFiles.length ? (
             filteredFiles.map((file) => (
-              <button
-                key={file.id}
-                type="button"
-                className={`file-row ${file.id === activeFileId ? "selected" : ""}`}
-                onClick={() => onSelect(file)}
-              >
-                <span className="file-row-icon">
-                  <Database size={18} aria-hidden="true" />
-                </span>
-                <span className="file-row-text">
-                  <strong>{file.name}</strong>
-                  <span>{file.path}</span>
-                </span>
-                <span className="file-row-meta">
-                  <span>{file.size}</span>
-                  <span>{t(file.modifiedAt)}</span>
-                </span>
-                {file.id === activeFileId ? <Check size={16} className="file-row-check" aria-hidden="true" /> : null}
-              </button>
+              <div className="file-row-wrap" key={file.id}>
+                <button
+                  type="button"
+                  className={`file-row ${file.id === activeFileId ? "selected" : ""}`}
+                  onClick={() => onSelect(file)}
+                >
+                  <span className="file-row-icon">
+                    <Database size={18} aria-hidden="true" />
+                  </span>
+                  <span className="file-row-text">
+                    <strong>{file.name}</strong>
+                    <span>{file.path}</span>
+                  </span>
+                  <span className="file-row-meta">
+                    <span>{file.size}</span>
+                    <span>{t(file.modifiedAt)}</span>
+                  </span>
+                  {file.id === activeFileId ? <Check size={16} className="file-row-check" aria-hidden="true" /> : null}
+                </button>
+                <button
+                  type="button"
+                  className="icon-button file-row-trash"
+                  onClick={() => onTrash(file)}
+                  aria-label={t("Mover a la papelera")}
+                  title={t("Mover a la papelera")}
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </button>
+              </div>
             ))
           ) : (
             <p className="file-empty">{t("No hay archivos que coincidan con “{query}”.", { query })}</p>

@@ -8,7 +8,7 @@ import {
   shortcutMatches,
   writeSettings,
 } from "./settings";
-import type { ShortcutKeyEvent } from "./settings";
+import type { Settings, ShortcutKeyEvent } from "./settings";
 
 function keyEvent(key: string, mods: Partial<Omit<ShortcutKeyEvent, "key">> = {}): ShortcutKeyEvent {
   return { key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...mods };
@@ -27,11 +27,19 @@ describe("settings", () => {
   });
 
   it("writeSettings y readSettings hacen round-trip", () => {
-    const custom = {
-      fontSize: "large" as const,
+    const custom: Settings = {
+      ...DEFAULT_SETTINGS,
+      fontSize: "large",
       confirmDelete: false,
-      doubleClickAction: "copyUrl" as const,
-      shortcuts: { focusSearch: "mod+j", lockVault: "" },
+      doubleClickAction: "copyUrl",
+      clearClipboardSeconds: 30,
+      lockOnMinimize: true,
+      hideNotes: true,
+      shortcuts: {
+        ...DEFAULT_SETTINGS.shortcuts,
+        focusSearch: "mod+j",
+        lockVault: "",
+      },
     };
     writeSettings(custom);
     expect(readSettings()).toEqual(custom);
@@ -58,7 +66,13 @@ describe("settings", () => {
     expect(settings.fontSize).toBe("medium");
     expect(settings.confirmDelete).toBe(true);
     expect(settings.doubleClickAction).toBe("none");
-    expect(settings.shortcuts).toEqual({ focusSearch: "mod+j", lockVault: "mod+shift+l" });
+    expect(settings.clearClipboardSeconds).toBe(DEFAULT_SETTINGS.clearClipboardSeconds);
+    expect(settings.lockOnMinimize).toBe(DEFAULT_SETTINGS.lockOnMinimize);
+    expect(settings.hideTotp).toBe(DEFAULT_SETTINGS.hideTotp);
+    expect(settings.hideNotes).toBe(DEFAULT_SETTINGS.hideNotes);
+    expect(settings.shortcuts.focusSearch).toBe("mod+j");
+    expect(settings.shortcuts.lockVault).toBe(DEFAULT_SETTINGS.shortcuts.lockVault);
+    expect(settings.shortcuts.newEntry).toBe(DEFAULT_SETTINGS.shortcuts.newEntry);
   });
 
   it("isMacPlatform devuelve un booleano", () => {

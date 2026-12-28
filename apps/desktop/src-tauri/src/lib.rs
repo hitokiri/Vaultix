@@ -1,5 +1,6 @@
 mod backup;
 mod commands;
+mod custom_templates;
 mod file_watch;
 mod keychain;
 mod mapping;
@@ -52,6 +53,9 @@ pub fn run() {
             commands::entry_delete,
             commands::recent_list,
             commands::wifi_connect,
+            commands::file_trash,
+            commands::custom_templates_list,
+            commands::custom_templates_save,
             keychain::keychain_available,
             keychain::keychain_store,
             keychain::keychain_read,

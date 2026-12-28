@@ -18,8 +18,17 @@ vi.mock("../lib/tauri", async (importOriginal) => {
 });
 
 function renderModal(settings: Settings = DEFAULT_SETTINGS, onChange = vi.fn(), onClose = vi.fn()) {
-  renderWithProviders(<SettingsModal settings={settings} onChange={onChange} onClose={onClose} />);
-  return { onChange, onClose };
+  const onIdleLockChange = vi.fn();
+  renderWithProviders(
+    <SettingsModal
+      settings={settings}
+      onChange={onChange}
+      onClose={onClose}
+      idleLockMinutes={15}
+      onIdleLockChange={onIdleLockChange}
+    />,
+  );
+  return { onChange, onClose, onIdleLockChange };
 }
 
 beforeEach(() => {
@@ -55,10 +64,11 @@ afterEach(() => {
 });
 
 describe("SettingsModal", () => {
-  it("muestra las cuatro pestañas y los parámetros del KDF en General", async () => {
+  it("muestra las cinco pestañas y los parámetros del KDF en General", async () => {
     renderModal();
 
     expect(screen.getByRole("tab", { name: "General" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Seguridad" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Atajos" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Gestión de entradas" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Interfaz" })).toBeInTheDocument();
@@ -88,7 +98,7 @@ describe("SettingsModal", () => {
 
     fireEvent.keyDown(window, { key: "j", ctrlKey: true });
     expect(onChange).toHaveBeenCalledWith({
-      shortcuts: { focusSearch: "mod+j", lockVault: "mod+shift+l" },
+      shortcuts: { ...DEFAULT_SETTINGS.shortcuts, focusSearch: "mod+j" },
     });
   });
 
@@ -119,7 +129,7 @@ describe("SettingsModal", () => {
   it("muestra Desactivado cuando el atajo está vacío", () => {
     renderModal({
       ...DEFAULT_SETTINGS,
-      shortcuts: { focusSearch: "mod+k", lockVault: "" },
+      shortcuts: { ...DEFAULT_SETTINGS.shortcuts, lockVault: "" },
     });
 
     fireEvent.click(screen.getByRole("tab", { name: "Atajos" }));
@@ -222,5 +232,50 @@ describe("SettingsModal", () => {
         "el directorio de copias debe ser una ruta absoluta (o vacío para usar el de la bóveda)",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("la pestaña Seguridad ofrece limpieza de portapapeles, bloqueos y ocultamiento", () => {
+    renderModal();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Seguridad" }));
+
+    expect(screen.getByLabelText("Limpiar el portapapeles después de")).toBeInTheDocument();
+    expect(screen.getByLabelText("Bloquear por inactividad")).toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: "Bloquear la bóveda al minimizar la ventana" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: "Bloquear la bóveda al bloquear la sesión del sistema" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Ocultar TOTP en el detalle de la entrada" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Ocultar las notas en el detalle de la entrada" })).toBeInTheDocument();
+  });
+
+  it("la pestaña Interfaz ofrece color de contraseña, monoespaciada, minimizar al cerrar y restablecer", () => {
+    const { onChange } = renderModal();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Interfaz" }));
+
+    expect(screen.getByRole("checkbox", { name: "Mostrar contraseñas en color" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Usar fuente monoespaciada para notas" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Minimizar en vez de salir al cerrar la ventana" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Restablecer ajustes por defecto…" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Estilo de botones del toolbar"), {
+      target: { value: "icons-text" },
+    });
+    expect(onChange).toHaveBeenCalledWith({ toolbarButtonStyle: "icons-text" });
+  });
+
+  it("restablecer exige confirmación y devuelve los valores por defecto", () => {
+    const { onChange, onIdleLockChange } = renderModal({ ...DEFAULT_SETTINGS, fontSize: "large", confirmDelete: false });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Interfaz" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restablecer ajustes por defecto…" }));
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar restablecimiento" }));
+    expect(onChange).toHaveBeenCalledWith(DEFAULT_SETTINGS);
+    expect(onIdleLockChange).toHaveBeenCalledWith(15);
   });
 });

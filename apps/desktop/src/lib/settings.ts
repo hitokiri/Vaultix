@@ -1,15 +1,32 @@
 export type FontSize = "small" | "medium" | "large";
 export type DoubleClickAction = "none" | "copyUrl" | "openUrl";
+export type ToolbarButtonStyle = "icons" | "icons-text";
 
 export interface Shortcuts {
   focusSearch: string;
   lockVault: string;
+  newEntry: string;
+  deleteEntry: string;
+  copyPassword: string;
+  copyUsername: string;
+  toggleFavorite: string;
 }
 
 export interface Settings {
   fontSize: FontSize;
   confirmDelete: boolean;
   doubleClickAction: DoubleClickAction;
+  minimizeAfterUnlock: boolean;
+  showSuggestions: boolean;
+  clearClipboardSeconds: number;
+  lockOnMinimize: boolean;
+  lockOnSessionLock: boolean;
+  hideTotp: boolean;
+  hideNotes: boolean;
+  monospaceNotes: boolean;
+  passwordStrengthColor: boolean;
+  minimizeOnClose: boolean;
+  toolbarButtonStyle: ToolbarButtonStyle;
   shortcuts: Shortcuts;
 }
 
@@ -27,11 +44,32 @@ export const DEFAULT_SETTINGS: Settings = {
   fontSize: "medium",
   confirmDelete: true,
   doubleClickAction: "none",
-  shortcuts: { focusSearch: "mod+k", lockVault: "mod+shift+l" },
+  minimizeAfterUnlock: false,
+  showSuggestions: true,
+  clearClipboardSeconds: 0,
+  lockOnMinimize: false,
+  lockOnSessionLock: true,
+  hideTotp: false,
+  hideNotes: false,
+  monospaceNotes: false,
+  passwordStrengthColor: true,
+  minimizeOnClose: false,
+  toolbarButtonStyle: "icons",
+  shortcuts: {
+    focusSearch: "mod+k",
+    lockVault: "mod+shift+l",
+    newEntry: "mod+n",
+    deleteEntry: "mod+shift+backspace",
+    copyPassword: "mod+shift+c",
+    copyUsername: "mod+shift+u",
+    toggleFavorite: "mod+shift+f",
+  },
 };
 
 const FONT_SIZES: FontSize[] = ["small", "medium", "large"];
 const DOUBLE_CLICK_ACTIONS: DoubleClickAction[] = ["none", "copyUrl", "openUrl"];
+const TOOLBAR_BUTTON_STYLES: ToolbarButtonStyle[] = ["icons", "icons-text"];
+export const CLIPBOARD_CLEAR_OPTIONS = [0, 10, 20, 30, 60];
 
 function defaults(): Settings {
   return { ...DEFAULT_SETTINGS, shortcuts: { ...DEFAULT_SETTINGS.shortcuts } };
@@ -85,22 +123,41 @@ function normalizeSettings(raw: unknown): Settings {
   if (!raw || typeof raw !== "object") return base;
   const parsed = raw as Partial<Record<keyof Settings, unknown>>;
   const rawShortcuts = (parsed.shortcuts ?? {}) as Partial<Record<keyof Shortcuts, unknown>>;
+  const bool = (value: unknown, fallback: boolean) => (typeof value === "boolean" ? value : fallback);
+  const combo = (value: unknown, fallback: string) => (typeof value === "string" ? value : fallback);
   return {
     fontSize: FONT_SIZES.includes(parsed.fontSize as FontSize)
       ? (parsed.fontSize as FontSize)
       : base.fontSize,
-    confirmDelete:
-      typeof parsed.confirmDelete === "boolean" ? parsed.confirmDelete : base.confirmDelete,
+    confirmDelete: bool(parsed.confirmDelete, base.confirmDelete),
     doubleClickAction: DOUBLE_CLICK_ACTIONS.includes(parsed.doubleClickAction as DoubleClickAction)
       ? (parsed.doubleClickAction as DoubleClickAction)
       : base.doubleClickAction,
+    minimizeAfterUnlock: bool(parsed.minimizeAfterUnlock, base.minimizeAfterUnlock),
+    showSuggestions: bool(parsed.showSuggestions, base.showSuggestions),
+    clearClipboardSeconds: CLIPBOARD_CLEAR_OPTIONS.includes(parsed.clearClipboardSeconds as number)
+      ? (parsed.clearClipboardSeconds as number)
+      : base.clearClipboardSeconds,
+    lockOnMinimize: bool(parsed.lockOnMinimize, base.lockOnMinimize),
+    lockOnSessionLock: bool(parsed.lockOnSessionLock, base.lockOnSessionLock),
+    hideTotp: bool(parsed.hideTotp, base.hideTotp),
+    hideNotes: bool(parsed.hideNotes, base.hideNotes),
+    monospaceNotes: bool(parsed.monospaceNotes, base.monospaceNotes),
+    passwordStrengthColor: bool(parsed.passwordStrengthColor, base.passwordStrengthColor),
+    minimizeOnClose: bool(parsed.minimizeOnClose, base.minimizeOnClose),
+    toolbarButtonStyle: TOOLBAR_BUTTON_STYLES.includes(
+      parsed.toolbarButtonStyle as ToolbarButtonStyle,
+    )
+      ? (parsed.toolbarButtonStyle as ToolbarButtonStyle)
+      : base.toolbarButtonStyle,
     shortcuts: {
-      focusSearch:
-        typeof rawShortcuts.focusSearch === "string"
-          ? rawShortcuts.focusSearch
-          : base.shortcuts.focusSearch,
-      lockVault:
-        typeof rawShortcuts.lockVault === "string" ? rawShortcuts.lockVault : base.shortcuts.lockVault,
+      focusSearch: combo(rawShortcuts.focusSearch, base.shortcuts.focusSearch),
+      lockVault: combo(rawShortcuts.lockVault, base.shortcuts.lockVault),
+      newEntry: combo(rawShortcuts.newEntry, base.shortcuts.newEntry),
+      deleteEntry: combo(rawShortcuts.deleteEntry, base.shortcuts.deleteEntry),
+      copyPassword: combo(rawShortcuts.copyPassword, base.shortcuts.copyPassword),
+      copyUsername: combo(rawShortcuts.copyUsername, base.shortcuts.copyUsername),
+      toggleFavorite: combo(rawShortcuts.toggleFavorite, base.shortcuts.toggleFavorite),
     },
   };
 }

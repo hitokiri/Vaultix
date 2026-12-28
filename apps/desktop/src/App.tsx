@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
-import { Cloud, Languages, Lock, Moon, RefreshCw, Search, Settings as SettingsIcon, Sun, X } from "lucide-react";
+import { BookOpen, Cloud, Languages, Lock, Moon, RefreshCw, Search, Settings as SettingsIcon, Sun, X } from "lucide-react";
 import type { CategoryId, Template, VaultData, VaultEntry } from "./types";
 import { BUILTIN_TEMPLATES, CATEGORIES, getAllFields, getTemplate } from "./data/templates";
 import { createEntry } from "./data/mockVault";
 import {
+  customTemplatesList,
+  customTemplatesSave,
   entriesList,
   entryCreate,
   entryDelete,
@@ -24,6 +26,7 @@ import { useTheme } from "./lib/theme";
 import { readIdleLockMinutes, useIdleLock, writeIdleLockMinutes } from "./lib/idleLock";
 import { useSystemSessionLock } from "./lib/sessionLock";
 import { useVaultFileChange } from "./lib/vaultFileChange";
+import { minimizeWindow, onWindowMinimized, onCloseRequest } from "./lib/window";
 import { formatShortcut, isMacPlatform, readSettings, shortcutMatches, writeSettings } from "./lib/settings";
 import type { Settings } from "./lib/settings";
 import { SecurityMenu } from "./components/SecurityMenu";
@@ -33,6 +36,7 @@ import { EntryDetail } from "./components/EntryDetail";
 import { NewEntryModal } from "./components/NewEntryModal";
 import { buildSuggestions } from "./lib/suggestions";
 import { SettingsModal } from "./components/SettingsModal";
+import { DocsModal } from "./components/DocsModal";
 import { TemplateModal } from "./components/TemplateModal";
 import { LockScreen } from "./components/LockScreen";
 import { Toast } from "./components/Toast";
@@ -77,8 +81,25 @@ export default function App() {
   const [appVersion, setAppVersion] = useState("");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [settings, setSettings] = useState<Settings>(readSettings);
+  const showToolbarLabels = settings.toolbarButtonStyle === "icons-text";
+  const [customTemplates, setCustomTemplates] = useState<Template[]>([]);
   const [showSettings, setShowSettings] = useState(false);
+  const [showDocs, setShowDocs] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+
+  // Las plantillas del diseñador viven en el dir de config del sistema: se
+  // cargan una vez y se mezclan con las integradas al abrir cada bóveda.
+  useEffect(() => {
+    let cancelled = false;
+    customTemplatesList()
+      .then((templates) => {
+        if (!cancelled && Array.isArray(templates)) setCustomTemplates(templates);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -151,9 +172,21 @@ export default function App() {
     void handleLock();
   });
 
-  useSystemSessionLock(!locked, () => {
+  useSystemSessionLock(!locked && settings.lockOnSessionLock, () => {
     void handleLock();
   });
+
+  useEffect(() => {
+    if (locked || !settings.lockOnMinimize) return;
+    return onWindowMinimized(() => {
+      void handleLock();
+    });
+  }, [locked, settings.lockOnMinimize]);
+
+  useEffect(() => {
+    if (locked || !settings.minimizeOnClose) return;
+    return onCloseRequest(() => minimizeWindow());
+  }, [locked, settings.minimizeOnClose]);
 
   useVaultFileChange(!locked, () => {
     showToast(t("El archivo de la bóveda cambió externamente."), "info");
@@ -206,6 +239,59 @@ export default function App() {
   const selectedEntry = filteredEntries.find((entry) => entry.id === selectedId) ?? filteredEntries[0] ?? null;
   const selectedTemplate = selectedEntry ? getTemplate(vault.templates, selectedEntry.templateId) : null;
 
+  // Atajos sobre la entrada seleccionada: se ignoran mientras se escribe en
+  // un campo de texto para no pelear con el editor ni con la búsqueda.
+  useEffect(() => {
+    if (locked || !selectedEntry || !selectedTemplate) return;
+    const isMac = isMacPlatform();
+    const combos = settings.shortcuts;
+    const fields = getAllFields(selectedEntry, selectedTemplate);
+    const passwordField =
+      fields.find((field) => field.kind === "password") ??
+      fields.find((field) => field.kind === "secret");
+    const usernameField = fields.find((field) => field.kind === "username");
+
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      const inTextControl =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (inTextControl) return;
+
+      if (shortcutMatches(event, combos.newEntry, isMac)) {
+        event.preventDefault();
+        setShowNewEntry(true);
+        return;
+      }
+      if (shortcutMatches(event, combos.deleteEntry, isMac)) {
+        event.preventDefault();
+        void handleDeleteEntry(selectedEntry.id);
+        return;
+      }
+      if (shortcutMatches(event, combos.copyPassword, isMac) && passwordField) {
+        event.preventDefault();
+        handleCopy(passwordField.label, selectedEntry.fields[passwordField.key] ?? "");
+        return;
+      }
+      if (shortcutMatches(event, combos.copyUsername, isMac) && usernameField) {
+        event.preventDefault();
+        handleCopy(usernameField.label, selectedEntry.fields[usernameField.key] ?? "");
+        return;
+      }
+      if (shortcutMatches(event, combos.toggleFavorite, isMac)) {
+        event.preventDefault();
+        void handleToggleFavorite(selectedEntry.id);
+        return;
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [locked, selectedEntry, selectedTemplate, vault.templates, settings.shortcuts]);
+
   const searchShortcutLabel = formatShortcut(settings.shortcuts.focusSearch, isMacPlatform());
 
   const heading = selectedTag
@@ -226,11 +312,16 @@ export default function App() {
         ? await vaultCreate(options.path, options.password, options.keyfile, options.keyfileFormat)
         : await vaultOpen(options.path, options.password, options.keyfile, options.keyfileFormat);
       const entries = await entriesList();
-      setVault({ name: info.name, entries: mapRpcEntries(entries), templates: BUILTIN_TEMPLATES });
+      setVault({
+        name: info.name,
+        entries: mapRpcEntries(entries),
+        templates: [...BUILTIN_TEMPLATES, ...customTemplates],
+      });
       setSelectedCategory("all");
       setSelectedTag(null);
       setSearch("");
       setSelectedId(entries[0]?.id ?? null);
+      if (settings.minimizeAfterUnlock) minimizeWindow();
       return null;
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
@@ -356,12 +447,20 @@ export default function App() {
 
   function handleCreateTemplate(template: Template) {
     setVault((current) => ({ ...current, templates: [...current.templates, template] }));
+    setCustomTemplates((current) => [...current, template]);
+    void customTemplatesSave(template).catch(() => undefined);
     showToast(t("Plantilla “{name}” creada", { name: template.name }));
   }
 
   function handleCopy(label: string, value: string) {
     if (navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(value).catch(() => undefined);
+      if (settings.clearClipboardSeconds > 0) {
+        const seconds = settings.clearClipboardSeconds;
+        window.setTimeout(() => {
+          void navigator.clipboard?.writeText("").catch(() => undefined);
+        }, seconds * 1000);
+      }
     }
     setCopiedKey(label);
     showToast(t("{label} copiado", { label: t(label) }));
@@ -441,7 +540,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${settings.monospaceNotes ? " mono-notes" : ""}`}>
       <Sidebar
         categories={CATEGORIES}
         templates={vault.templates}
@@ -488,30 +587,43 @@ export default function App() {
             </button>
             <button
               type="button"
-              className="icon-button"
+              className={`icon-button ${showToolbarLabels ? "has-label" : ""}`}
               onClick={() => setLanguage(lang === "es" ? "en" : "es")}
               aria-label={t("Idioma")}
               title={`${t("Idioma")}: ${lang.toUpperCase()}`}
             >
               <Languages size={16} aria-hidden="true" />
+              {showToolbarLabels ? <span className="toolbar-label">{t("Idioma")}</span> : null}
             </button>
             <button
               type="button"
-              className="icon-button"
+              className={`icon-button ${showToolbarLabels ? "has-label" : ""}`}
               onClick={toggleTheme}
               aria-label={t("Tema")}
               title={theme === "dark" ? t("Cambiar a tema claro") : t("Cambiar a tema oscuro")}
             >
               {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+              {showToolbarLabels ? <span className="toolbar-label">{t("Tema")}</span> : null}
             </button>
             <button
               type="button"
-              className="icon-button"
+              className={`icon-button ${showToolbarLabels ? "has-label" : ""}`}
+              onClick={() => setShowDocs(true)}
+              aria-label={t("Documentación")}
+              title={t("Documentación")}
+            >
+              <BookOpen size={16} aria-hidden="true" />
+              {showToolbarLabels ? <span className="toolbar-label">{t("Documentación")}</span> : null}
+            </button>
+            <button
+              type="button"
+              className={`icon-button ${showToolbarLabels ? "has-label" : ""}`}
               onClick={() => setShowSettings(true)}
               aria-label={t("Ajustes")}
               title={t("Ajustes")}
             >
               <SettingsIcon size={16} aria-hidden="true" />
+              {showToolbarLabels ? <span className="toolbar-label">{t("Ajustes")}</span> : null}
             </button>
             <SecurityMenu minutes={idleLockMinutes} onChange={handleIdleLockChange} />
             <button type="button" className="ghost-button small" onClick={() => void handleLock()}>
@@ -556,7 +668,10 @@ export default function App() {
                 entry={selectedEntry}
                 template={selectedTemplate}
                 templates={vault.templates}
-                suggestions={fieldSuggestions}
+                suggestions={settings.showSuggestions ? fieldSuggestions : undefined}
+                hideTotp={settings.hideTotp}
+                hideNotes={settings.hideNotes}
+                strengthColor={settings.passwordStrengthColor}
                 copiedKey={copiedKey}
                 onCopy={handleCopy}
                 onSave={handleSaveEntry}
@@ -602,8 +717,12 @@ export default function App() {
           settings={settings}
           onChange={handleSettingsChange}
           onClose={() => setShowSettings(false)}
+          idleLockMinutes={idleLockMinutes}
+          onIdleLockChange={handleIdleLockChange}
         />
       ) : null}
+
+      {showDocs ? <DocsModal onClose={() => setShowDocs(false)} /> : null}
 
       {toast ? <Toast key={toast.id} message={toast.message} tone={toast.tone} /> : null}
     </div>

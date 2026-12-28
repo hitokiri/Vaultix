@@ -10,14 +10,23 @@ import {
   vaultTransformKdf,
 } from "../lib/tauri";
 import type { BackupSettings, KdfInfo } from "../lib/tauri";
-import { formatShortcut, isMacPlatform } from "../lib/settings";
-import type { DoubleClickAction, FontSize, Settings } from "../lib/settings";
+import { formatShortcut, isMacPlatform, CLIPBOARD_CLEAR_OPTIONS, DEFAULT_SETTINGS } from "../lib/settings";
+import type { DoubleClickAction, FontSize, Settings, ToolbarButtonStyle } from "../lib/settings";
+import { IDLE_LOCK_DEFAULT_MINUTES, IDLE_LOCK_OPTIONS } from "../lib/idleLock";
 
-type TabId = "general" | "shortcuts" | "entries" | "ui";
-type ShortcutId = "focusSearch" | "lockVault";
+type TabId = "general" | "security" | "shortcuts" | "entries" | "ui";
+type ShortcutId =
+  | "focusSearch"
+  | "lockVault"
+  | "newEntry"
+  | "deleteEntry"
+  | "copyPassword"
+  | "copyUsername"
+  | "toggleFavorite";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "general", label: "General" },
+  { id: "security", label: "Seguridad" },
   { id: "shortcuts", label: "Atajos" },
   { id: "entries", label: "Gestión de entradas" },
   { id: "ui", label: "Interfaz" },
@@ -26,15 +35,32 @@ const TABS: { id: TabId; label: string }[] = [
 const SHORTCUT_ROWS: { id: ShortcutId; label: string; hint: string }[] = [
   { id: "focusSearch", label: "Buscar en el vault", hint: "Enfoca la barra de búsqueda." },
   { id: "lockVault", label: "Bloquear la bóveda", hint: "Cierra la sesión y bloquea la bóveda." },
+  { id: "newEntry", label: "Nueva entrada", hint: "Abre el selector de plantillas." },
+  {
+    id: "deleteEntry",
+    label: "Eliminar la entrada seleccionada",
+    hint: "Respeta la confirmación de Ajustes → Gestión de entradas.",
+  },
+  { id: "copyPassword", label: "Copiar la contraseña", hint: "De la entrada seleccionada." },
+  { id: "copyUsername", label: "Copiar el usuario", hint: "De la entrada seleccionada." },
+  { id: "toggleFavorite", label: "Alternar favorito", hint: "De la entrada seleccionada." },
 ];
 
 interface SettingsModalProps {
   settings: Settings;
   onChange: (patch: Partial<Settings>) => void;
   onClose: () => void;
+  idleLockMinutes: number;
+  onIdleLockChange: (minutes: number) => void;
 }
 
-export function SettingsModal({ settings, onChange, onClose }: SettingsModalProps) {
+export function SettingsModal({
+  settings,
+  onChange,
+  onClose,
+  idleLockMinutes,
+  onIdleLockChange,
+}: SettingsModalProps) {
   const { t, lang, setLanguage } = useI18n();
   const { theme, setTheme } = useTheme();
   const [tab, setTab] = useState<TabId>("general");
@@ -42,6 +68,7 @@ export function SettingsModal({ settings, onChange, onClose }: SettingsModalProp
   const [kdfLoaded, setKdfLoaded] = useState(false);
   const [recording, setRecording] = useState<ShortcutId | null>(null);
   const [kdfForm, setKdfForm] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [kdfIterations, setKdfIterations] = useState("");
   const [kdfMemory, setKdfMemory] = useState("");
   const [kdfParallelism, setKdfParallelism] = useState("");
@@ -286,6 +313,24 @@ export function SettingsModal({ settings, onChange, onClose }: SettingsModalProp
                 </div>
               </div>
 
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={settings.minimizeAfterUnlock}
+                  onChange={(event) => onChange({ minimizeAfterUnlock: event.target.checked })}
+                />
+                <span>{t("Minimizar la ventana al desbloquear la bóveda")}</span>
+              </label>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={settings.showSuggestions}
+                  onChange={(event) => onChange({ showSuggestions: event.target.checked })}
+                />
+                <span>{t("Mostrar sugerencias de autocompletado en los campos")}</span>
+              </label>
+
               <div className="settings-row">
                 <div className="settings-row-text">
                   <strong>{t("Protección de la bóveda (KDF)")}</strong>
@@ -449,6 +494,93 @@ export function SettingsModal({ settings, onChange, onClose }: SettingsModalProp
             </>
           ) : null}
 
+          {tab === "security" ? (
+            <>
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <strong>{t("Limpiar el portapapeles después de")}</strong>
+                  <span className="modal-hint">
+                    {t("Borra el valor copiado del portapapeles automáticamente.")}
+                  </span>
+                </div>
+                <div className="settings-row-control">
+                  <select
+                    className="text-input settings-select"
+                    value={settings.clearClipboardSeconds}
+                    onChange={(event) => onChange({ clearClipboardSeconds: Number(event.target.value) })}
+                    aria-label={t("Limpiar el portapapeles después de")}
+                  >
+                    {CLIPBOARD_CLEAR_OPTIONS.map((option) => (
+                      <option key={option} value={option}>
+                        {option === 0 ? t("Desactivado") : t("{seconds} segundos", { seconds: option })}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <strong>{t("Bloquear por inactividad")}</strong>
+                  <span className="modal-hint">{t("Cierra la sesión tras ese tiempo sin actividad.")}</span>
+                </div>
+                <div className="settings-row-control">
+                  <select
+                    className="text-input settings-select"
+                    value={idleLockMinutes}
+                    onChange={(event) => onIdleLockChange(Number(event.target.value))}
+                    aria-label={t("Bloquear por inactividad")}
+                  >
+                    {IDLE_LOCK_OPTIONS.map((option) => (
+                      <option key={option} value={option}>
+                        {option === 0 ? t("Desactivado") : t("{minutes} minutos", { minutes: option })}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={settings.lockOnMinimize}
+                  onChange={(event) => onChange({ lockOnMinimize: event.target.checked })}
+                />
+                <span>{t("Bloquear la bóveda al minimizar la ventana")}</span>
+              </label>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={settings.lockOnSessionLock}
+                  onChange={(event) => onChange({ lockOnSessionLock: event.target.checked })}
+                />
+                <span>{t("Bloquear la bóveda al bloquear la sesión del sistema")}</span>
+              </label>
+              <p className="modal-hint">
+                {t("Detección disponible en Linux; macOS y Windows llegan después.")}
+              </p>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={settings.hideTotp}
+                  onChange={(event) => onChange({ hideTotp: event.target.checked })}
+                />
+                <span>{t("Ocultar TOTP en el detalle de la entrada")}</span>
+              </label>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={settings.hideNotes}
+                  onChange={(event) => onChange({ hideNotes: event.target.checked })}
+                />
+                <span>{t("Ocultar las notas en el detalle de la entrada")}</span>
+              </label>
+            </>
+          ) : null}
+
           {tab === "shortcuts" ? (
             <>
               {SHORTCUT_ROWS.map((item) => {
@@ -530,24 +662,112 @@ export function SettingsModal({ settings, onChange, onClose }: SettingsModalProp
           ) : null}
 
           {tab === "ui" ? (
-            <div className="settings-row">
-              <div className="settings-row-text">
-                <strong>{t("Tamaño de fuente")}</strong>
-                <span className="modal-hint">{t("Escala toda la interfaz.")}</span>
+            <>
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <strong>{t("Tamaño de fuente")}</strong>
+                  <span className="modal-hint">{t("Escala toda la interfaz.")}</span>
+                </div>
+                <div className="settings-row-control">
+                  <select
+                    className="text-input settings-select"
+                    value={settings.fontSize}
+                    onChange={(event) => onChange({ fontSize: event.target.value as FontSize })}
+                    aria-label={t("Tamaño de fuente")}
+                  >
+                    <option value="small">{t("Pequeña")}</option>
+                    <option value="medium">{t("Mediana")}</option>
+                    <option value="large">{t("Grande")}</option>
+                  </select>
+                </div>
               </div>
-              <div className="settings-row-control">
-                <select
-                  className="text-input settings-select"
-                  value={settings.fontSize}
-                  onChange={(event) => onChange({ fontSize: event.target.value as FontSize })}
-                  aria-label={t("Tamaño de fuente")}
-                >
-                  <option value="small">{t("Pequeña")}</option>
-                  <option value="medium">{t("Mediana")}</option>
-                  <option value="large">{t("Grande")}</option>
-                </select>
+
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <strong>{t("Estilo de botones del toolbar")}</strong>
+                  <span className="modal-hint">
+                    {t("Muestra etiquetas de texto junto a los iconos del toolbar.")}
+                  </span>
+                </div>
+                <div className="settings-row-control">
+                  <select
+                    className="text-input settings-select"
+                    value={settings.toolbarButtonStyle}
+                    onChange={(event) =>
+                      onChange({ toolbarButtonStyle: event.target.value as ToolbarButtonStyle })
+                    }
+                    aria-label={t("Estilo de botones del toolbar")}
+                  >
+                    <option value="icons">{t("Solo iconos")}</option>
+                    <option value="icons-text">{t("Iconos y texto")}</option>
+                  </select>
+                </div>
               </div>
-            </div>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={settings.passwordStrengthColor}
+                  onChange={(event) => onChange({ passwordStrengthColor: event.target.checked })}
+                />
+                <span>{t("Mostrar contraseñas en color")}</span>
+              </label>
+              <p className="modal-hint">
+                {t("Colorea la contraseña revelada según su fuerza.")}
+              </p>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={settings.monospaceNotes}
+                  onChange={(event) => onChange({ monospaceNotes: event.target.checked })}
+                />
+                <span>{t("Usar fuente monoespaciada para notas")}</span>
+              </label>
+              <p className="modal-hint">
+                {t("Muestra los campos de texto largo con fuente monoespaciada.")}
+              </p>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={settings.minimizeOnClose}
+                  onChange={(event) => onChange({ minimizeOnClose: event.target.checked })}
+                />
+                <span>{t("Minimizar en vez de salir al cerrar la ventana")}</span>
+              </label>
+              <p className="modal-hint">
+                {t("Cerrar la ventana oculta la app en lugar de terminarla.")}
+              </p>
+
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <strong>{t("Restablecer ajustes")}</strong>
+                  <span className="modal-hint">
+                    {t("Vuelve todos los ajustes de la app a sus valores iniciales.")}
+                  </span>
+                </div>
+                <div className="settings-row-control">
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    onClick={() => {
+                      if (confirmReset) {
+                        onChange(DEFAULT_SETTINGS);
+                        onIdleLockChange(IDLE_LOCK_DEFAULT_MINUTES);
+                        setConfirmReset(false);
+                      } else {
+                        setConfirmReset(true);
+                      }
+                    }}
+                  >
+                    {confirmReset
+                      ? t("Confirmar restablecimiento")
+                      : t("Restablecer ajustes por defecto…")}
+                  </button>
+                </div>
+              </div>
+            </>
           ) : null}
         </div>
 

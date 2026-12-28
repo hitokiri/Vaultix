@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pencil, Star, Clock } from "lucide-react";
-import type { Template, VaultEntry } from "../types";
+import type { Template, VaultEntry, FieldDef } from "../types";
 import { CATEGORIES } from "../data/templates";
 import { formatRelativeDate, getExpiryInfo } from "../lib/format";
 import { useI18n } from "../lib/i18n";
@@ -21,6 +21,9 @@ interface EntryDetailProps {
   onDelete: (id: string) => void;
   onToggleFavorite: (id: string) => void;
   onConnectWifi?: (entry: VaultEntry) => Promise<string | null>;
+  hideTotp?: boolean;
+  hideNotes?: boolean;
+  strengthColor?: boolean;
 }
 
 export function EntryDetail({
@@ -34,6 +37,9 @@ export function EntryDetail({
   onDelete,
   onToggleFavorite,
   onConnectWifi,
+  hideTotp = false,
+  hideNotes = false,
+  strengthColor = false,
 }: EntryDetailProps) {
   const { t } = useI18n();
   const [editing, setEditing] = useState(false);
@@ -73,12 +79,17 @@ export function EntryDetail({
   const category = CATEGORIES.find((item) => item.id === template.category);
   const expiry = entry.expiresAt ? getExpiryInfo(entry.expiresAt) : null;
 
+  const hidden = (field: FieldDef) =>
+    (hideTotp && field.kind === "totp") || (hideNotes && field.key === "notes");
+
   const sections = template.sections
     .map((section) => ({
       title: section.title,
-      fields: section.fields.filter((field) => !heroKeys.includes(field.key)),
+      fields: section.fields.filter((field) => !heroKeys.includes(field.key) && !hidden(field)),
     }))
     .filter((section) => section.fields.length > 0);
+
+  const extraFields = entry.extraFields.filter((field) => !hidden(field));
 
   const hasHero = heroKeys.length > 0;
 
@@ -154,6 +165,7 @@ export function EntryDetail({
                   value={entry.fields[field.key] ?? ""}
                   revealed={revealed.has(field.key)}
                   copied={copiedKey === field.label}
+                  strengthColor={strengthColor}
                   onToggleReveal={() => toggleReveal(field.key)}
                   onCopy={onCopy}
                 />
@@ -162,20 +174,21 @@ export function EntryDetail({
           </section>
         ))}
 
-        {entry.extraFields.length ? (
+        {extraFields.length ? (
           <section className="detail-section custom-section">
             <div className="section-heading-row">
               <h2 className="section-title">{t("Campos personalizados")}</h2>
-              <span className="section-count">{entry.extraFields.length}</span>
+              <span className="section-count">{extraFields.length}</span>
             </div>
             <div className="field-grid">
-              {entry.extraFields.map((field) => (
+              {extraFields.map((field) => (
                 <FieldValue
                   key={field.key}
                   field={field}
                   value={entry.fields[field.key] ?? ""}
                   revealed={revealed.has(field.key)}
                   copied={copiedKey === field.label}
+                  strengthColor={strengthColor}
                   onToggleReveal={() => toggleReveal(field.key)}
                   onCopy={onCopy}
                 />
@@ -184,7 +197,7 @@ export function EntryDetail({
           </section>
         ) : null}
 
-        {!sections.length && !entry.extraFields.length && !hasHero ? (
+        {!sections.length && !extraFields.length && !hasHero ? (
           <p className="empty-hint">{t("Esta entrada no tiene campos todavía. Editá para agregar información.")}</p>
         ) : null}
       </div>

@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { formatFileSize } from "../data/files";
 import { formatRelativeTime } from "./format";
+import type { Template } from "../types";
 
 export interface RpcField {
   key: string;
@@ -143,6 +144,20 @@ export function entryDelete(id: string): Promise<void> {
 
 export function recentList(): Promise<RecentFileRaw[]> {
   return invoke<RecentFileRaw[]>("recent_list");
+}
+
+/** Mueve un `.kdbx` a la papelera del sistema operativo. */
+export function fileTrash(path: string): Promise<void> {
+  return invoke("file_trash", { path });
+}
+
+/** Plantillas personalizadas persistidas del diseñador (JSON en el dir de config). */
+export function customTemplatesList(): Promise<Template[]> {
+  return invoke<Template[]>("custom_templates_list");
+}
+
+export function customTemplatesSave(template: Template): Promise<void> {
+  return invoke("custom_templates_save", { template });
 }
 
 export function wifiConnect(ssid: string, password: string, security: string): Promise<WifiConnectResult> {

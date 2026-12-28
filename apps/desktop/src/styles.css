@@ -2666,6 +2666,36 @@ html[data-font-size="large"] body {
   background: var(--accent-soft);
 }
 
+.file-row-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.file-row-wrap .file-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.file-row-trash {
+  align-self: center;
+  flex-shrink: 0;
+}
+
+/* Estilo de botones del toolbar (Ajustes → Interfaz) */
+.topbar-actions .icon-button.has-label {
+  width: auto;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.toolbar-label {
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
 .file-row-icon {
   width: 36px;
   height: 36px;
@@ -2967,4 +2997,172 @@ html[data-font-size="large"] body {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+}
+
+/* Documentación embebida (DocsModal): markdown renderizado con react-markdown */
+.docs-body {
+  gap: 0;
+}
+
+.markdown-body {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text-soft);
+}
+
+.markdown-body h1 {
+  margin: 0 0 10px;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.markdown-body h2 {
+  margin: 26px 0 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 17px;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.markdown-body h3 {
+  margin: 18px 0 8px;
+  font-size: 14.5px;
+  color: var(--text);
+}
+
+.markdown-body p {
+  margin: 0 0 10px;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+
+.markdown-body li {
+  margin-bottom: 4px;
+}
+
+.markdown-body img {
+  display: block;
+  max-width: 100%;
+  margin: 12px 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+/* Fuerza de contraseña revelada (Ajustes → Interfaz → Mostrar contraseñas en color) */
+.strength-weak {
+  color: #d92d20;
+}
+
+.strength-fair {
+  color: #dc6803;
+}
+
+.strength-strong {
+  color: #039855;
+}
+
+.strength-excellent {
+  color: #067647;
+}
+
+[data-theme="dark"] .strength-weak {
+  color: #f97066;
+}
+
+[data-theme="dark"] .strength-fair {
+  color: #fdb022;
+}
+
+[data-theme="dark"] .strength-strong {
+  color: #47cd89;
+}
+
+[data-theme="dark"] .strength-excellent {
+  color: #3cc9a0;
+}
+
+/* Ajustes → Interfaz → Usar fuente monoespaciada para notas */
+.app-shell.mono-notes .field-multiline,
+.app-shell.mono-notes .key-preview {
+  font-family: var(--font-mono);
+}
+
+.markdown-body a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.markdown-body a:hover {
+  text-decoration: underline;
+}
+
+.markdown-body code {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-2);
+  font-size: 12px;
+}
+
+.markdown-body pre {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  overflow-x: auto;
+}
+
+.markdown-body pre code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.markdown-body blockquote {
+  margin: 0 0 12px;
+  padding: 8px 14px;
+  border-left: 3px solid var(--accent-border);
+  border-radius: 0 8px 8px 0;
+  background: var(--accent-soft);
+}
+
+.markdown-body blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+.markdown-body table {
+  width: 100%;
+  margin: 0 0 14px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.markdown-body th,
+.markdown-body td {
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown-body th {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.markdown-body hr {
+  margin: 20px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.markdown-body strong {
+  color: var(--text);
 }
