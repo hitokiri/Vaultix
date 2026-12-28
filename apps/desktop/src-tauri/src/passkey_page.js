@@ -73,7 +73,18 @@ async function main() {
   titleEl.textContent =
     state.mode === "enroll" ? "Registrar passkey" : "Desbloquear con passkey";
 
-  const options = state.options;
+  // webauthn-rs serializa { publicKey: PublicKeyCredential*Options } con los ids
+  // en base64url; la WebAuthn JS API espera BufferSource, así que se convierten.
+  const options = state.options.publicKey ?? state.options;
+  if (options.user && typeof options.user.id === "string") {
+    options.user.id = b64urlToBuf(options.user.id);
+  }
+  for (const cred of options.excludeCredentials ?? []) {
+    cred.id = b64urlToBuf(cred.id);
+  }
+  for (const cred of options.allowCredentials ?? []) {
+    cred.id = b64urlToBuf(cred.id);
+  }
   options.extensions = {
     ...(options.extensions || {}),
     prf: { eval: { first: b64urlToBuf(state.salt) } },
