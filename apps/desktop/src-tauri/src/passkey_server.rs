@@ -36,6 +36,7 @@ pub const UNLOCK_DONE_EVENT: &str = "passkey-unlock-done";
 const FLOW_TIMEOUT: Duration = Duration::from_secs(180);
 const PAGE_HTML: &str = include_str!("passkey_page.html");
 const PAGE_JS: &str = include_str!("passkey_page.js");
+const PAGE_CSS: &str = include_str!("passkey_page.css");
 
 const STATE_POISONED: &str = "el estado compartido de la aplicación está bloqueado";
 const NO_SESSION: &str = "no hay ninguna bóveda abierta";
@@ -311,6 +312,15 @@ fn handle_connection(
                 "200 OK",
                 "application/javascript; charset=utf-8",
                 PAGE_JS.as_bytes(),
+            );
+            false
+        }
+        ("GET", "/page.css") => {
+            respond(
+                stream,
+                "200 OK",
+                "text/css; charset=utf-8",
+                PAGE_CSS.as_bytes(),
             );
             false
         }

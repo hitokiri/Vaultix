@@ -13,7 +13,9 @@ function b64urlToBuf(value) {
 function bytesToB64url(bytes) {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const base64 = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_");
+  const padding = base64.indexOf("=");
+  return padding === -1 ? base64 : base64.slice(0, padding);
 }
 
 function bytesToStdB64(bytes) {
@@ -124,4 +126,4 @@ async function main() {
   }
 }
 
-main();
+void main();

@@ -1,0 +1,32 @@
+body {
+  font-family: system-ui, sans-serif;
+  background: #0f1115;
+  color: #e6e6e6;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  margin: 0;
+}
+.card {
+  max-width: 440px;
+  padding: 32px;
+  border: 1px solid #2a2f3a;
+  border-radius: 12px;
+  background: #161a22;
+}
+h1 {
+  font-size: 18px;
+  margin: 0 0 12px;
+}
+p {
+  color: #9aa3b2;
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+}
+.ok {
+  color: #4caf7d;
+}
+.err {
+  color: #e05c5c;
+}
