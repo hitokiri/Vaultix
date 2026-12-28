@@ -19,6 +19,8 @@ vi.mock("../lib/tauri", async (importOriginal) => {
 
 function renderModal(settings: Settings = DEFAULT_SETTINGS, onChange = vi.fn(), onClose = vi.fn()) {
   const onIdleLockChange = vi.fn();
+  const onExport = vi.fn();
+  const onImport = vi.fn();
   renderWithProviders(
     <SettingsModal
       settings={settings}
@@ -26,9 +28,11 @@ function renderModal(settings: Settings = DEFAULT_SETTINGS, onChange = vi.fn(), 
       onClose={onClose}
       idleLockMinutes={15}
       onIdleLockChange={onIdleLockChange}
+      onExport={onExport}
+      onImport={onImport}
     />,
   );
-  return { onChange, onClose, onIdleLockChange };
+  return { onChange, onClose, onIdleLockChange, onExport, onImport };
 }
 
 beforeEach(() => {
@@ -295,5 +299,19 @@ describe("SettingsModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar restablecimiento" }));
     expect(onChange).toHaveBeenCalledWith(DEFAULT_SETTINGS);
     expect(onIdleLockChange).toHaveBeenCalledWith(15);
+  });
+
+  it("exporta e importa desde la pestaña Datos", () => {
+    const { onExport, onImport } = renderModal();
+    fireEvent.click(screen.getByRole("tab", { name: "Datos" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Exportar CSV" }));
+    expect(onExport).toHaveBeenCalledWith("csv");
+    fireEvent.click(screen.getByRole("button", { name: "Exportar JSON" }));
+    expect(onExport).toHaveBeenCalledWith("json");
+    fireEvent.click(screen.getByRole("button", { name: "Importar CSV" }));
+    expect(onImport).toHaveBeenCalledWith("csv");
+    fireEvent.click(screen.getByRole("button", { name: "Importar JSON" }));
+    expect(onImport).toHaveBeenCalledWith("json");
   });
 });

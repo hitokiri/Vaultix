@@ -245,6 +245,16 @@ Lotes entregados después de cerrar la Fase 1 (commits en `main`):
   `tray_set_menu` en cada cambio de idioma) y el icono se puede desactivar con el
   ajuste `trayIcon` (Ajustes → Interfaz, comando `tray_set_enabled`).
 
+- **Importación/exportación CSV y JSON (v1):** nueva pestaña «Datos» en Ajustes
+  (`SettingsModal`, props `onExport`/`onImport`). El módulo backend `transfer.rs`
+  tiene funciones puras sobre `RpcEntry`/`EntryWrite`: JSON con fidelidad completa
+  (ida y vuelta) y CSV compatible con KeePassXC (`Title,Username,Password,URL,Notes`,
+  crate `csv`); la importación usa la plantilla `login`, exige la columna `Title`,
+  ignora filas sin título y aplica valores por defecto al JSON escrito a mano. Los
+  comandos `vault_export`/`vault_import` (30 en total) mueven bytes, hacen backup y
+  guardan; el frontend elige archivo con `@tauri-apps/plugin-dialog` y recarga la
+  lista tras importar. 7 tests de Rust y 1 de componente.
+
 Notas para fases futuras: el costo del KDF en bóvedas existentes queda fijado por el header (un
 re-cifrado con otros parámetros sería la palanca); el autoguardado y los backups rotativos están
 en §10 (oleada 2).

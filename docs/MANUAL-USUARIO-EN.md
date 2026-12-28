@@ -315,6 +315,22 @@ and the icon can be disabled in Settings → Interface.
 Interface preferences are stored in the app profile (`localStorage`); backup settings
 and the remembered key live in the system configuration directory.
 
+### Data
+
+Settings → **Data** moves vault content in and out of Vaultix:
+
+- **Export CSV:** copies every entry to a KeePassXC-compatible CSV (`Title`,
+  `Username`, `Password`, `URL` and `Notes` columns). **Passwords are exported in
+  plain text:** store the file where it belongs and delete it afterwards.
+- **Export JSON:** copies every entry with full fidelity (custom fields, tags,
+  favorites and template). Useful for backups or migrations.
+- **Import CSV / Import JSON:** appends the file's entries to the end of the open
+  vault. The CSV requires a `Title` column and creates each row with the *login*
+  template; the JSON must be one exported by Vaultix (or with the same shape).
+
+Import does not merge or drop duplicates: it appends new entries and saves the vault
+(with an automatic backup if enabled in Settings → General).
+
 ---
 
 ## 8. Backups

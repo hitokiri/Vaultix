@@ -10,6 +10,7 @@ mod session_lock;
 #[cfg(unix)]
 mod ssh_agent;
 mod state;
+mod transfer;
 mod tray;
 mod wifi;
 
@@ -86,6 +87,8 @@ pub fn run() {
             commands::ssh_agent_stop,
             commands::ssh_agent_status,
             commands::auto_type,
+            commands::vault_export,
+            commands::vault_import,
             keychain::keychain_available,
             keychain::keychain_store,
             keychain::keychain_read,

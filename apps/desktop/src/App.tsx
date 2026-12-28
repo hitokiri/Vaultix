@@ -14,6 +14,9 @@ import {
   entryUpdate,
   openExternalUrl,
   autoType,
+  exportVault,
+  importVault,
+  pickTransferFile,
   sshAgentStop,
   trayActive,
   traySetEnabled,
@@ -587,6 +590,36 @@ export default function App() {
     autoType(entryId).catch(() => showToast(t("No se pudo ejecutar Auto-Type."), "info"));
   }
 
+  async function handleTransfer(kind: "export" | "import", format: "csv" | "json") {
+    let path: string | null = null;
+    try {
+      path = await pickTransferFile(kind, format);
+    } catch {
+      return;
+    }
+    if (!path) return;
+    try {
+      const summary =
+        kind === "export" ? await exportVault(format, path) : await importVault(format, path);
+      if (kind === "import") {
+        const entries = await entriesList();
+        setVault((current) => ({ ...current, entries: mapRpcEntries(entries) }));
+      }
+      showToast(
+        kind === "export"
+          ? t("Se exportaron {count} entradas", { count: summary.entries })
+          : t("Se importaron {count} entradas", { count: summary.entries }),
+      );
+    } catch {
+      showToast(
+        kind === "export"
+          ? t("No se pudo exportar la bóveda.")
+          : t("No se pudo importar el archivo."),
+        "info",
+      );
+    }
+  }
+
   function handleEntryDoubleClick(entry: VaultEntry) {
     if (settings.doubleClickAction === "none") return;
     const template = getTemplate(vault.templates, entry.templateId);
@@ -836,6 +869,8 @@ export default function App() {
           onClose={() => setShowSettings(false)}
           idleLockMinutes={idleLockMinutes}
           onIdleLockChange={handleIdleLockChange}
+          onExport={(format) => void handleTransfer("export", format)}
+          onImport={(format) => void handleTransfer("import", format)}
         />
       ) : null}
 

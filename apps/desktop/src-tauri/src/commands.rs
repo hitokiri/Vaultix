@@ -572,6 +572,80 @@ fn entry_credentials(app: &AppHandle, entry_id: &str) -> Result<(String, String)
     Ok((username, password))
 }
 
+/// Resumen de una exportación o importación de la bóveda.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferSummary {
+    pub format: String,
+    pub path: String,
+    pub entries: usize,
+}
+
+/// Exporta la bóveda abierta a JSON (fidelidad completa) o CSV (KeePassXC).
+#[tauri::command]
+pub async fn vault_export(
+    state: State<'_, AppState>,
+    format: String,
+    path: String,
+) -> CommandResult<TransferSummary> {
+    let entries = {
+        let mut session = lock_session(&state)?;
+        let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
+        entries_to_rpc(session.vault.database())
+    };
+    let content = match format.as_str() {
+        "json" => crate::transfer::entries_to_json(&entries)?,
+        "csv" => crate::transfer::entries_to_csv(&entries)?,
+        other => return Err(format!("formato no soportado: {other}")),
+    };
+    std::fs::write(&path, content)
+        .map_err(|error| format!("no se pudo escribir el archivo: {error}"))?;
+    Ok(TransferSummary {
+        format,
+        path,
+        entries: entries.len(),
+    })
+}
+
+/// Importa entradas desde JSON o CSV estilo KeePassXC y guarda la bóveda.
+#[tauri::command]
+pub async fn vault_import(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    format: String,
+    path: String,
+) -> CommandResult<TransferSummary> {
+    let content = std::fs::read_to_string(&path)
+        .map_err(|error| format!("no se pudo leer el archivo: {error}"))?;
+    let writes = match format.as_str() {
+        "json" => crate::transfer::json_to_entries(&content)?,
+        "csv" => crate::transfer::csv_to_entries(&content)?,
+        other => return Err(format!("formato no soportado: {other}")),
+    };
+    if writes.is_empty() {
+        return Err("el archivo no contiene entradas importables".to_string());
+    }
+    let count = writes.len();
+    {
+        let mut session = lock_session(&state)?;
+        let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
+        let db = session.vault.database_mut();
+        let mut root = db.root_mut();
+        for write in &writes {
+            let mut created = root.add_entry();
+            apply_write(&mut created, write);
+        }
+        backup_before_save(&app, &session.vault);
+        session.vault.save().map_err(|error| error.to_string())?;
+        state.watcher.note_saved();
+    }
+    Ok(TransferSummary {
+        format,
+        path,
+        entries: count,
+    })
+}
+
 #[tauri::command]
 pub fn tray_set_enabled(app: AppHandle, enabled: bool) {
     crate::tray::set_enabled(&app, enabled);

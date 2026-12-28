@@ -15,7 +15,7 @@ import { formatShortcut, isMacPlatform, CLIPBOARD_CLEAR_OPTIONS, DEFAULT_SETTING
 import type { DoubleClickAction, FontSize, Settings, ToolbarButtonStyle } from "../lib/settings";
 import { IDLE_LOCK_DEFAULT_MINUTES, IDLE_LOCK_OPTIONS } from "../lib/idleLock";
 
-type TabId = "general" | "security" | "shortcuts" | "entries" | "ui";
+type TabId = "general" | "security" | "shortcuts" | "entries" | "ui" | "data";
 type ShortcutId =
   | "focusSearch"
   | "lockVault"
@@ -33,6 +33,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "shortcuts", label: "Atajos" },
   { id: "entries", label: "Gestión de entradas" },
   { id: "ui", label: "Interfaz" },
+  { id: "data", label: "Datos" },
 ];
 
 const SHORTCUT_ROWS: { id: ShortcutId; label: string; hint: string }[] = [
@@ -65,6 +66,8 @@ interface SettingsModalProps {
   onClose: () => void;
   idleLockMinutes: number;
   onIdleLockChange: (minutes: number) => void;
+  onExport: (format: "csv" | "json") => void;
+  onImport: (format: "csv" | "json") => void;
 }
 
 export function SettingsModal({
@@ -73,6 +76,8 @@ export function SettingsModal({
   onClose,
   idleLockMinutes,
   onIdleLockChange,
+  onExport,
+  onImport,
 }: SettingsModalProps) {
   const { t, lang, setLanguage } = useI18n();
   const { theme, setTheme } = useTheme();
@@ -855,6 +860,48 @@ export function SettingsModal({
                     {confirmReset
                       ? t("Confirmar restablecimiento")
                       : t("Restablecer ajustes por defecto…")}
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : null}
+
+          {tab === "data" ? (
+            <>
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <strong>{t("Exportar")}</strong>
+                  <span className="modal-hint">
+                    {t(
+                      "Copia todas las entradas de la bóveda abierta a un archivo: CSV compatible con KeePassXC (title, usuario, contraseña, URL y notas) o JSON con fidelidad completa.",
+                    )}
+                  </span>
+                </div>
+                <div className="settings-row-control">
+                  <button type="button" className="ghost-button" onClick={() => onExport("csv")}>
+                    {t("Exportar CSV")}
+                  </button>
+                  <button type="button" className="ghost-button" onClick={() => onExport("json")}>
+                    {t("Exportar JSON")}
+                  </button>
+                </div>
+              </div>
+
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <strong>{t("Importar")}</strong>
+                  <span className="modal-hint">
+                    {t(
+                      "Añade entradas al final de la bóveda abierta: CSV estilo KeePassXC (columna Title obligatoria, plantilla login) o JSON exportado por Vaultix.",
+                    )}
+                  </span>
+                </div>
+                <div className="settings-row-control">
+                  <button type="button" className="ghost-button" onClick={() => onImport("csv")}>
+                    {t("Importar CSV")}
+                  </button>
+                  <button type="button" className="ghost-button" onClick={() => onImport("json")}>
+                    {t("Importar JSON")}
                   </button>
                 </div>
               </div>

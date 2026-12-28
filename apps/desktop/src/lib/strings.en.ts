@@ -524,5 +524,20 @@ export const EN_STRINGS: Record<string, string> = {
   "Al elegir una entrada, tras 0,7 s se escriben usuario, Tab y contraseña en la ventana enfocada. En Linux requiere sesión X11 (Wayland no soportado).":
     "Once you pick an entry, after 0.7 s username, Tab and password are typed into the focused window. On Linux it requires an X11 session (Wayland unsupported).",
   "No se pudo ejecutar Auto-Type.": "Auto-Type could not run.",
+  "Datos": "Data",
+  "Exportar": "Export",
+  "Exportar CSV": "Export CSV",
+  "Exportar JSON": "Export JSON",
+  "Copia todas las entradas de la bóveda abierta a un archivo: CSV compatible con KeePassXC (title, usuario, contraseña, URL y notas) o JSON con fidelidad completa.":
+    "Copies every entry of the open vault to a file: KeePassXC-compatible CSV (title, username, password, URL and notes) or JSON with full fidelity.",
+  "Importar": "Import",
+  "Importar CSV": "Import CSV",
+  "Importar JSON": "Import JSON",
+  "Añade entradas al final de la bóveda abierta: CSV estilo KeePassXC (columna Title obligatoria, plantilla login) o JSON exportado por Vaultix.":
+    "Appends entries to the open vault: KeePassXC-style CSV (Title column required, login template) or JSON exported by Vaultix.",
+  "Se exportaron {count} entradas": "Exported {count} entries",
+  "Se importaron {count} entradas": "Imported {count} entries",
+  "No se pudo exportar la bóveda.": "The vault could not be exported.",
+  "No se pudo importar el archivo.": "The file could not be imported.",
   "Salir": "Quit",
 };

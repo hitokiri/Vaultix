@@ -190,6 +190,38 @@ export function autoType(entryId: string): Promise<void> {
   return invoke("auto_type", { entryId });
 }
 
+export interface TransferSummary {
+  format: string;
+  path: string;
+  entries: number;
+}
+
+export async function pickTransferFile(
+  kind: "export" | "import",
+  format: "csv" | "json",
+): Promise<string | null> {
+  const filters = [
+    format === "csv"
+      ? { name: "CSV", extensions: ["csv"] }
+      : { name: "JSON", extensions: ["json"] },
+  ];
+  if (kind === "export") {
+    const defaultPath = `vaultix-${new Date().toISOString().slice(0, 10)}.${format}`;
+    const selected = await save({ defaultPath, filters });
+    return typeof selected === "string" ? selected : null;
+  }
+  const selected = await open({ multiple: false, directory: false, filters });
+  return typeof selected === "string" ? selected : null;
+}
+
+export function exportVault(format: "csv" | "json", path: string): Promise<TransferSummary> {
+  return invoke("vault_export", { format, path });
+}
+
+export function importVault(format: "csv" | "json", path: string): Promise<TransferSummary> {
+  return invoke("vault_import", { format, path });
+}
+
 /** Plantillas personalizadas persistidas del diseñador (JSON en el dir de config). */
 export function customTemplatesList(): Promise<Template[]> {
   return invoke<Template[]>("custom_templates_list");

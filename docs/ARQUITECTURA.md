@@ -67,7 +67,7 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   hotkey global de Auto-Type (`CommandOrControl+Alt+A`, best-effort: si el SO lo
   rechaza la app sigue funcionando), y construye el icono de la bandeja del sistema
   (`tray.rs`, best-effort: sin bandeja disponible la app sigue solo con ventana).
-- `invoke_handler` registra los 28 comandos de la tabla siguiente.
+- `invoke_handler` registra los 30 comandos de la tabla siguiente.
 
 ### 3.2 Comandos Tauri (RPC frontend ↔ backend)
 
@@ -91,6 +91,8 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
 | `tray_set_enabled/set_menu` | Activa o desactiva la visibilidad del icono (ajuste `trayIcon`) y reemplaza las etiquetas del menú al cambiar de idioma. |
 | `ssh_agent_start/stop/status` | Agente SSH local (unix): arranca/detiene el listener y devuelve `{ running, socket }`; sirve las claves ed25519 de la bóveda abierta. |
 | `auto_type` | Auto-Type (v1): tras 700 ms lee `username`/`user` + `password` de la entrada y las inyecta en la ventana enfocada; errores por el evento `auto-type-error`. |
+| `vault_export` | Exporta la bóveda abierta a JSON (`RpcEntry` completo) o CSV KeePassXC (`Title,Username,Password,URL,Notes`) en la ruta elegida. |
+| `vault_import` | Importa JSON o CSV a payloads `EntryWrite`, los añade en la raíz, hace backup y guarda; devuelve `{ format, path, entries }`. |
 
 ### 3.3 Eventos Tauri (backend → frontend)
 
@@ -132,6 +134,11 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   con `x11_keymap` ASCII US (Linux X11; Wayland → error claro). El hotkey global
   `CommandOrControl+Alt+A` llega vía `tauri-plugin-global-shortcut` y emite
   `auto-type-request`; el frontend responde con el diálogo `AutoTypeModal`.
+- **`transfer.rs`** — importación/exportación (v1): funciones puras sobre
+  `RpcEntry`/`EntryWrite` — `entries_to_json`/`entries_to_csv` (crate `csv`, cita
+  comas/comillas/saltos) y `json_to_entries`/`csv_to_entries` (plantilla `login` por
+  defecto, columna `Title` obligatoria en CSV, filas sin título se ignoran). Los
+  comandos `vault_export`/`vault_import` solo mueven bytes y persisten.
 
 ## 4. Frontend (src)
 

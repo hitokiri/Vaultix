@@ -331,6 +331,22 @@ Las preferencias de la interfaz se guardan en el perfil de la app
 (`localStorage`); los ajustes de copias de seguridad y la llave recordada viven en el
 directorio de configuración del sistema.
 
+### Datos
+
+Ajustes → **Datos** mueve el contenido de la bóveda fuera y dentro de Vaultix:
+
+- **Exportar CSV:** copia todas las entradas a un CSV compatible con KeePassXC
+  (columnas `Title`, `Username`, `Password`, `URL` y `Notes`). **Las contraseñas se
+  exportan en texto plano:** guardá el archivo donde corresponda y borralo después.
+- **Exportar JSON:** copia todas las entradas con fidelidad completa (campos
+  personalizados, etiquetas, favoritos y plantilla). Sirve para respaldo o migración.
+- **Importar CSV / Importar JSON:** añade las entradas del archivo al final de la
+  bóveda abierta. El CSV exige la columna `Title` y crea cada fila con la plantilla
+  *login*; el JSON debe ser uno exportado por Vaultix (o con la misma forma).
+
+La importación no fusiona ni descarta duplicados: añade entradas nuevas y guarda la
+bóveda (con copia de seguridad automática si está activada en Ajustes → General).
+
 ---
 
 ## 8. Copias de seguridad
