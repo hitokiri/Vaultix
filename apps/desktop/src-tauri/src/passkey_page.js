@@ -114,9 +114,9 @@ async function main() {
       ? `prf.enabled=${prf.enabled ? "sí" : "no"}`
       : `sin «prf» en los resultados (claves: ${Object.keys(extResults).join(", ") || "ninguna"})`;
     fail(
-      "El autenticador no devolvió una salida PRF (" +
+      "El autenticador no soporta PRF (hmac-secret CTAP2): respondió " +
         detail +
-        "). Usá contraseña o keyfile, o probá con un autenticador con PRF: passkeys recientes del teléfono, Windows Hello, Touch ID o una llave FIDO2 compatible.",
+        ". Usá contraseña o keyfile, o probá con un autenticador que traiga PRF, por ejemplo una YubiKey 5 con firmware reciente o un teléfono reciente.",
     );
     return;
   }
