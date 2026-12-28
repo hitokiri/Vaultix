@@ -106,10 +106,18 @@ async function main() {
     return;
   }
 
-  const prf = credential.getClientExtensionResults().prf;
+  const extResults = credential.getClientExtensionResults() ?? {};
+  const prf = extResults.prf;
   const prfOutput = prf && prf.results ? prf.results.first : null;
   if (!prfOutput) {
-    fail("El autenticador no soporta la extensión PRF; usá contraseña o keyfile.");
+    const detail = prf
+      ? `prf.enabled=${prf.enabled ? "sí" : "no"}`
+      : `sin «prf» en los resultados (claves: ${Object.keys(extResults).join(", ") || "ninguna"})`;
+    fail(
+      "El autenticador no devolvió una salida PRF (" +
+        detail +
+        "). Usá contraseña o keyfile, o probá con un autenticador con PRF: passkeys recientes del teléfono, Windows Hello, Touch ID o una llave FIDO2 compatible.",
+    );
     return;
   }
 
