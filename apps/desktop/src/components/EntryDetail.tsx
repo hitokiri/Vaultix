@@ -21,7 +21,8 @@ interface EntryDetailProps {
   onDelete: (id: string) => void;
   onToggleFavorite: (id: string) => void;
   onConnectWifi?: (entry: VaultEntry) => Promise<string | null>;
-  onEditingChange?: (editing: boolean) => void;
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
   hideTotp?: boolean;
   hideNotes?: boolean;
   strengthColor?: boolean;
@@ -38,23 +39,19 @@ export function EntryDetail({
   onDelete,
   onToggleFavorite,
   onConnectWifi,
+  editing,
   onEditingChange,
   hideTotp = false,
   hideNotes = false,
   strengthColor = false,
 }: EntryDetailProps) {
   const { t } = useI18n();
-  const [editing, setEditing] = useState(false);
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    setEditing(false);
+    onEditingChange(false);
     setRevealed(new Set());
-  }, [entry.id]);
-
-  useEffect(() => {
-    onEditingChange?.(editing);
-  }, [editing, onEditingChange]);
+  }, [entry.id, onEditingChange]);
 
   function toggleReveal(key: string) {
     setRevealed((current) => {
@@ -73,9 +70,9 @@ export function EntryDetail({
         suggestions={suggestions}
         onSave={async (updated) => {
           await onSave(updated);
-          setEditing(false);
+          onEditingChange(false);
         }}
-        onCancel={() => setEditing(false)}
+        onCancel={() => onEditingChange(false)}
         onDelete={() => onDelete(entry.id)}
       />
     );
@@ -119,7 +116,7 @@ export function EntryDetail({
           >
             <Star size={18} fill={entry.favorite ? "currentColor" : "none"} />
           </button>
-          <button type="button" className="ghost-button" onClick={() => setEditing(true)}>
+          <button type="button" className="ghost-button" onClick={() => onEditingChange(true)}>
             <Pencil size={15} aria-hidden="true" />
             {t("Editar")}
           </button>

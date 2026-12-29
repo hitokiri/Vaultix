@@ -530,6 +530,36 @@ describe("Vaultix desktop (Tauri real)", () => {
     );
   });
 
+  it("abre el menú contextual de una entrada y copia la contraseña", async () => {
+    await unlockVault();
+    const list = screen.getByRole("region", { name: "Lista de entradas" });
+    fireEvent.contextMenu(within(list).getByText("GitHub"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Copiar la contraseña" }));
+    await waitFor(() =>
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+        "correct-horse-battery-staple",
+      ),
+    );
+  });
+
+  it("editar desde el menú contextual abre el editor de la entrada", async () => {
+    await unlockVault();
+    const list = screen.getByRole("region", { name: "Lista de entradas" });
+    fireEvent.contextMenu(within(list).getByText("GitHub"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Editar" }));
+    expect(await screen.findByRole("button", { name: "Guardar cambios" })).toBeInTheDocument();
+  });
+
+  it("eliminar desde el menú contextual pide confirmación", async () => {
+    await unlockVault();
+    const list = screen.getByRole("region", { name: "Lista de entradas" });
+    fireEvent.contextMenu(within(list).getByText("GitHub"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Eliminar" }));
+    expect(
+      await screen.findByRole("heading", { name: "Eliminar entrada" }),
+    ).toBeInTheDocument();
+  });
+
   it("unlocks the vault with a passkey", async () => {
     vi.mocked(passkeyUnlockStart).mockResolvedValue("http://127.0.0.1:4321/");
     renderWithProviders(<App />);

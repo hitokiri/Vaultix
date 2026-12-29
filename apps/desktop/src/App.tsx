@@ -49,6 +49,7 @@ import { SecurityMenu } from "./components/SecurityMenu";
 import { Sidebar } from "./components/Sidebar";
 import { EntryList } from "./components/EntryList";
 import { EntryDetail } from "./components/EntryDetail";
+import { EntryContextMenu } from "./components/EntryContextMenu";
 import { NewEntryModal } from "./components/NewEntryModal";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { buildSuggestions } from "./lib/suggestions";
@@ -85,6 +86,11 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [entryEditing, setEntryEditing] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    entry: VaultEntry;
+  } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
   const [locked, setLocked] = useState(true);
   const [trayAvailable, setTrayAvailable] = useState(false);
@@ -995,6 +1001,9 @@ export default function App() {
             onToggleFavorite={handleToggleFavorite}
             onNewEntry={() => setShowNewEntry(true)}
             onEntryDoubleClick={handleEntryDoubleClick}
+            onEntryContextMenu={(event, entry) => {
+              setContextMenu({ x: event.clientX, y: event.clientY, entry });
+            }}
           />
 
           <main className="detail-panel">
@@ -1013,6 +1022,7 @@ export default function App() {
                 onDelete={handleDeleteEntry}
                 onToggleFavorite={handleToggleFavorite}
                 onConnectWifi={handleConnectWifi}
+                editing={entryEditing}
                 onEditingChange={setEntryEditing}
               />
             ) : (
@@ -1089,6 +1099,26 @@ export default function App() {
         />
       ) : null}
 
+      {contextMenu && !locked ? (
+        <EntryContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          entry={contextMenu.entry}
+          templates={vault.templates}
+          onCopy={handleCopy}
+          onToggleFavorite={() => void handleToggleFavorite(contextMenu.entry.id)}
+          onEdit={() => {
+            setSelectedId(contextMenu.entry.id);
+            setEntryEditing(true);
+            setContextMenu(null);
+          }}
+          onDelete={() => {
+            void handleDeleteEntry(contextMenu.entry.id);
+            setContextMenu(null);
+          }}
+          onClose={() => setContextMenu(null)}
+        />
+      ) : null}
       {toast ? <Toast key={toast.id} message={toast.message} tone={toast.tone} /> : null}
     </div>
   );

@@ -132,6 +132,10 @@ Con la bóveda abierta verás:
 El botón **doble clic** sobre una entrada puede copiar su URL o abrirla en el
 navegador (configurable en Ajustes → Gestión de entradas; por defecto no hace nada).
 
+El **clic derecho** sobre una entrada abre un menú propio con: copiar el usuario,
+copiar la contraseña, agregar o quitar de favoritos, editar y eliminar (este último
+pide confirmación).
+
 ---
 
 ## 4. Entradas: crear, editar y eliminar

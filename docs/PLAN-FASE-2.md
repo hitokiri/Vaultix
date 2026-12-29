@@ -104,8 +104,12 @@ Fase 1). Los números de milestone quedan estables; no renumerar.
 
 ### M6 — UX: menú contextual personalizado
 
-- [ ] Menú al clic derecho sobre las entradas (copiar usuario, copiar contraseña, favorito,
+- [x] Menú al clic derecho sobre las entradas (copiar usuario, copiar contraseña, favorito,
   editar, eliminar) en lugar del menú del webview (backlog Oleada 3 de la Fase 1).
+  **Implementado (2026-12-29): componente `EntryContextMenu` (role=menu; cierra con Escape
+  o clic fuera); la edición pasó a ser controlada desde App (`editing` en `EntryDetail`)
+  para poder abrirla desde el menú; copiar reutiliza `handleCopy` y eliminar el
+  `ConfirmDialog` existente.**
 
 ## 4. Fuera de alcance salvo decisión explícita posterior
 

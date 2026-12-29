@@ -1,3 +1,4 @@
+import type { MouseEvent as ReactMouseEvent } from "react";
 import { AlertTriangle, Clock, Plus, Search, Star } from "lucide-react";
 import type { Template, VaultEntry } from "../types";
 import {
@@ -19,6 +20,7 @@ interface EntryListProps {
   onToggleFavorite: (id: string) => void;
   onNewEntry: () => void;
   onEntryDoubleClick?: (entry: VaultEntry) => void;
+  onEntryContextMenu?: (event: ReactMouseEvent, entry: VaultEntry) => void;
 }
 
 const SECRET_SUMMARY_KINDS = new Set(["password", "secret", "cvv", "pin", "privateKey", "totp"]);
@@ -70,6 +72,7 @@ export function EntryList({
   onToggleFavorite,
   onNewEntry,
   onEntryDoubleClick,
+  onEntryContextMenu,
 }: EntryListProps) {
   const { t } = useI18n();
 
@@ -97,7 +100,14 @@ export function EntryList({
             const summary = getSummary(entry, template, t) || t("Sin datos");
 
             return (
-              <li className={`entry-item ${selected ? "selected" : ""}`} key={entry.id}>
+              <li
+                className={`entry-item ${selected ? "selected" : ""}`}
+                key={entry.id}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  onEntryContextMenu?.(event, entry);
+                }}
+              >
                 <button
                   type="button"
                   className="entry-main"

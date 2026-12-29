@@ -128,6 +128,9 @@ With the vault open you'll see:
 **Double-clicking** an entry can copy its URL or open it in the browser
 (configurable in Settings → Entry Management; nothing by default).
 
+**Right-clicking** an entry opens a custom menu: copy username, copy password,
+add/remove favorite, edit, and delete (the last one asks for confirmation).
+
 ---
 
 ## 4. Entries: create, edit and delete
