@@ -49,6 +49,7 @@ import { Sidebar } from "./components/Sidebar";
 import { EntryList } from "./components/EntryList";
 import { EntryDetail } from "./components/EntryDetail";
 import { NewEntryModal } from "./components/NewEntryModal";
+import { ConfirmDialog } from "./components/ConfirmDialog";
 import { buildSuggestions } from "./lib/suggestions";
 import { SettingsModal } from "./components/SettingsModal";
 import { DocsModal } from "./components/DocsModal";
@@ -82,6 +83,7 @@ export default function App() {
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
   const [locked, setLocked] = useState(true);
   const [trayAvailable, setTrayAvailable] = useState(false);
   const [idleLockMinutes, setIdleLockMinutes] = useState(readIdleLockMinutes);
@@ -663,11 +665,14 @@ export default function App() {
   async function handleDeleteEntry(id: string) {
     const target = vault.entries.find((entry) => entry.id === id);
     if (!target) return;
-    const shouldConfirm =
-      settings.confirmDelete &&
-      !window.confirm(t("¿Eliminar “{title}”? Esta acción no se puede deshacer.", { title: target.title }));
-    if (shouldConfirm) return;
+    if (settings.confirmDelete) {
+      setPendingDelete({ id: target.id, title: target.title });
+      return;
+    }
+    await deleteEntryById(id);
+  }
 
+  async function deleteEntryById(id: string) {
     try {
       await entryDelete(id);
     } catch (error) {
@@ -1038,6 +1043,21 @@ export default function App() {
           entries={vault.entries}
           onClose={() => setShowAutoType(false)}
           onPick={handleAutoTypePick}
+        />
+      ) : null}
+
+      {pendingDelete ? (
+        <ConfirmDialog
+          title={t("Eliminar entrada")}
+          message={t("¿Eliminar “{title}”? Esta acción no se puede deshacer.", { title: pendingDelete.title })}
+          confirmLabel={t("Eliminar")}
+          cancelLabel={t("Cancelar")}
+          onConfirm={() => {
+            const { id } = pendingDelete;
+            setPendingDelete(null);
+            void deleteEntryById(id);
+          }}
+          onCancel={() => setPendingDelete(null)}
         />
       ) : null}
 

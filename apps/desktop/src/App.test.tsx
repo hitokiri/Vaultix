@@ -656,6 +656,43 @@ describe("Vaultix desktop (Tauri real)", () => {
     expect(await screen.findByText(/copiado/)).toBeInTheDocument();
   });
 
+  it("pide confirmación antes de eliminar una entrada y cancelar la conserva", async () => {
+    await unlockVault();
+
+    fireEvent.keyDown(window, { key: "Backspace", ctrlKey: true, shiftKey: true });
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("GitHub");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(entryDelete).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "GitHub" })).toBeInTheDocument();
+  });
+
+  it("elimina la entrada al aceptar la confirmación", async () => {
+    await unlockVault();
+
+    fireEvent.keyDown(window, { key: "Backspace", ctrlKey: true, shiftKey: true });
+
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Eliminar" }));
+
+    await waitFor(() => expect(entryDelete).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("heading", { name: "GitHub" })).not.toBeInTheDocument();
+    expect(await screen.findByText("Entrada eliminada")).toBeInTheDocument();
+  });
+
+  it("elimina de inmediato cuando la confirmación está desactivada", async () => {
+    window.localStorage.setItem("vaultix.settings", JSON.stringify({ confirmDelete: false }));
+    await unlockVault();
+
+    fireEvent.keyDown(window, { key: "Backspace", ctrlKey: true, shiftKey: true });
+
+    await waitFor(() => expect(entryDelete).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
   it("etiqueta los botones del toolbar cuando el estilo lo pide", async () => {
     window.localStorage.setItem(
       "vaultix.settings",

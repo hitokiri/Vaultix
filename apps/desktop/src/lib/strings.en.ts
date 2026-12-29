@@ -8,6 +8,7 @@ export const EN_STRINGS: Record<string, string> = {
   "Quitado de favoritos": "Removed from favorites",
   "Agregado a favoritos": "Added to favorites",
   "Cambios guardados": "Changes saved",
+  "Confirmación": "Confirmation",
   "¿Eliminar “{title}”? Esta acción no se puede deshacer.": "Delete “{title}”? This cannot be undone.",
   "Entrada eliminada": "Entry deleted",
   "Entrada creada": "Entry created",
