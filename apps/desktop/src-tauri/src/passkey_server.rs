@@ -32,11 +32,16 @@ use crate::state::{AppState, Session};
 
 pub const ENROLL_DONE_EVENT: &str = "passkey-enroll-done";
 pub const UNLOCK_DONE_EVENT: &str = "passkey-unlock-done";
+pub const DIAGNOSE_DONE_EVENT: &str = "passkey-diagnose-done";
 
 const FLOW_TIMEOUT: Duration = Duration::from_secs(180);
+const DIAGNOSE_TIMEOUT: Duration = Duration::from_secs(600);
 const PAGE_HTML: &str = include_str!("passkey_page.html");
 const PAGE_JS: &str = include_str!("passkey_page.js");
 const PAGE_CSS: &str = include_str!("passkey_page.css");
+const DIAG_PAGE_HTML: &str = include_str!("passkey_diag_page.html");
+const DIAG_PAGE_JS: &str = include_str!("passkey_diag_page.js");
+const DIAG_PAGE_CSS: &str = include_str!("passkey_diag_page.css");
 
 const STATE_POISONED: &str = "el estado compartido de la aplicación está bloqueado";
 const NO_SESSION: &str = "no hay ninguna bóveda abierta";
@@ -45,6 +50,24 @@ const NO_SESSION: &str = "no hay ninguna bóveda abierta";
 enum Mode {
     Enroll,
     Unlock,
+    Diagnose,
+}
+
+impl Mode {
+    fn timeout(self) -> Duration {
+        match self {
+            Mode::Enroll | Mode::Unlock => FLOW_TIMEOUT,
+            Mode::Diagnose => DIAGNOSE_TIMEOUT,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Mode::Enroll => "enroll",
+            Mode::Unlock => "unlock",
+            Mode::Diagnose => "diagnose",
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -77,18 +100,75 @@ struct DonePayload {
     entry_count: Option<usize>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DiagnoseStepRequest {
+    token: String,
+    stage: String,
+    credential: serde_json::Value,
+    #[serde(default)]
+    prf_enabled: Option<bool>,
+    #[serde(default)]
+    prf_first: Option<bool>,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DiagnoseSummary {
+    create_prf: bool,
+    create_prf_enabled: Option<bool>,
+    assert_prf: bool,
+    assert_prf_enabled: Option<bool>,
+    assert_user_verified: bool,
+    assert_backup_state: bool,
+    assert_backup_eligible: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DiagnoseStepResponse {
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    options: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    summary: Option<DiagnoseSummary>,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DiagnoseDonePayload {
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    create_prf: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    assert_prf: Option<bool>,
+}
+
+#[derive(Clone, Copy)]
+struct DiagnosePrf {
+    enabled: Option<bool>,
+    first: bool,
+}
+
 struct Flow {
     mode: Mode,
     expected_origin: String,
     webauthn: Webauthn,
     token: String,
     salt_b64: String,
-    sidecar: PasskeySidecar,
-    sidecar_path: PathBuf,
+    sidecar: Option<PasskeySidecar>,
+    sidecar_path: Option<PathBuf>,
     secret: Option<VaultSecret>,
     vault_path: Option<PathBuf>,
     registration: Option<PasskeyRegistration>,
     authentication: Option<PasskeyAuthentication>,
+    diagnose_create: Option<DiagnosePrf>,
 }
 
 /// Enrolla una passkey para la bóveda abierta; devuelve la URL a abrir.
@@ -113,9 +193,16 @@ pub fn start_enroll(app: &AppHandle, state: &AppState) -> Result<String, String>
         Mode::Enroll,
         Some(secret),
         None,
-        sidecar,
-        sidecar_path,
+        Some(sidecar),
+        Some(sidecar_path),
     )
+}
+
+/// Arranca el diagnóstico PRF: una ceremonia `create()` seguida de una
+/// `get()` sobre la misma credencial, para ver si el autenticador devuelve
+/// PRF en cada tiempo. No toca el sidecar ni exige la bóveda abierta.
+pub fn start_diagnose(app: &AppHandle, state: &AppState) -> Result<String, String> {
+    start_flow(app, state, Mode::Diagnose, None, None, None, None)
 }
 
 /// Desbloquea un vault con una de sus passkeys; devuelve la URL a abrir.
@@ -142,8 +229,8 @@ pub fn start_unlock(
         Mode::Unlock,
         None,
         Some(vault_path.to_path_buf()),
-        sidecar,
-        sidecar_path,
+        Some(sidecar),
+        Some(sidecar_path),
     )
 }
 
@@ -171,8 +258,8 @@ fn start_flow(
     mode: Mode,
     secret: Option<VaultSecret>,
     vault_path: Option<PathBuf>,
-    sidecar: PasskeySidecar,
-    sidecar_path: PathBuf,
+    sidecar: Option<PasskeySidecar>,
+    sidecar_path: Option<PathBuf>,
 ) -> Result<String, String> {
     let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|error| error.to_string())?;
     let port = listener
@@ -181,12 +268,15 @@ fn start_flow(
         .port();
     let expected_origin = format!("http://localhost:{port}");
     let webauthn = build_webauthn(port)?;
-    let salt = sidecar.salt_bytes().map_err(|error| error.to_string())?;
+    let salt = match &sidecar {
+        Some(sidecar) => sidecar.salt_bytes().map_err(|error| error.to_string())?,
+        None => passkey::generate_salt().map_err(|error| error.to_string())?,
+    };
     let salt_b64 = URL_SAFE_NO_PAD.encode(salt);
     let token = random_token()?;
 
     let (options, registration, authentication) = match mode {
-        Mode::Enroll => {
+        Mode::Enroll | Mode::Diagnose => {
             let (challenge, registration) = webauthn
                 .start_passkey_registration(Uuid::new_v4(), "vaultix", "Vaultix", None)
                 .map_err(|error| error.to_string())?;
@@ -194,6 +284,7 @@ fn start_flow(
             (options, Some(registration), None)
         }
         Mode::Unlock => {
+            let sidecar = sidecar.as_ref().ok_or("el flujo de desbloqueo expiró")?;
             let passkeys = sidecar
                 .credentials
                 .iter()
@@ -224,6 +315,7 @@ fn start_flow(
         vault_path,
         registration,
         authentication,
+        diagnose_create: None,
     };
 
     let app = app.clone();
@@ -239,25 +331,38 @@ fn serve(
     cancel: Arc<AtomicBool>,
 ) {
     let started = Instant::now();
+    let timeout = flow.mode.timeout();
     listener.set_nonblocking(true).ok();
 
     loop {
-        if cancel.load(Ordering::SeqCst) || started.elapsed() > FLOW_TIMEOUT {
+        if cancel.load(Ordering::SeqCst) || started.elapsed() > timeout {
             let reason = if cancel.load(Ordering::SeqCst) {
                 "el flujo fue cancelado"
             } else {
                 "tiempo de la ceremonia agotado"
             };
-            emit_done(
-                &app,
-                &flow.mode,
-                &DonePayload {
-                    ok: false,
-                    error: Some(reason.to_string()),
-                    vault_name: None,
-                    entry_count: None,
-                },
-            );
+            if flow.mode == Mode::Diagnose {
+                emit_diagnose(
+                    &app,
+                    &DiagnoseDonePayload {
+                        ok: false,
+                        error: Some(reason.to_string()),
+                        create_prf: None,
+                        assert_prf: None,
+                    },
+                );
+            } else {
+                emit_done(
+                    &app,
+                    &flow.mode,
+                    &DonePayload {
+                        ok: false,
+                        error: Some(reason.to_string()),
+                        vault_name: None,
+                        entry_count: None,
+                    },
+                );
+            }
             break;
         }
         match listener.accept() {
@@ -298,11 +403,16 @@ fn handle_connection(
     }
     match (method.as_str(), path.as_str()) {
         ("GET", "/") => {
+            let html = if flow.mode == Mode::Diagnose {
+                DIAG_PAGE_HTML
+            } else {
+                PAGE_HTML
+            };
             respond(
                 stream,
                 "200 OK",
                 "text/html; charset=utf-8",
-                PAGE_HTML.as_bytes(),
+                html.as_bytes(),
             );
             false
         }
@@ -324,13 +434,27 @@ fn handle_connection(
             );
             false
         }
+        ("GET", "/diag.js") if flow.mode == Mode::Diagnose => {
+            respond(
+                stream,
+                "200 OK",
+                "application/javascript; charset=utf-8",
+                DIAG_PAGE_JS.as_bytes(),
+            );
+            false
+        }
+        ("GET", "/diag.css") if flow.mode == Mode::Diagnose => {
+            respond(
+                stream,
+                "200 OK",
+                "text/css; charset=utf-8",
+                DIAG_PAGE_CSS.as_bytes(),
+            );
+            false
+        }
         ("GET", "/state") => {
             let payload = StatePayload {
-                mode: if flow.mode == Mode::Enroll {
-                    "enroll"
-                } else {
-                    "unlock"
-                },
+                mode: flow.mode.name(),
                 token: &flow.token,
                 salt: flow.salt_b64.clone(),
                 options: options.clone(),
@@ -345,6 +469,33 @@ fn handle_connection(
                 ),
             }
             false
+        }
+        ("POST", "/step") if flow.mode == Mode::Diagnose => {
+            let (payload, done) = diagnose_step(flow, &body);
+            let bytes = serde_json::to_vec(&payload).unwrap_or_else(|_| {
+                r#"{"ok":false,"error":"serialización del resultado"}"#
+                    .as_bytes()
+                    .to_vec()
+            });
+            let status = if payload.ok {
+                "200 OK"
+            } else {
+                "400 Bad Request"
+            };
+            respond(stream, status, "application/json", &bytes);
+            if done {
+                let summary = payload.summary.as_ref();
+                emit_diagnose(
+                    app,
+                    &DiagnoseDonePayload {
+                        ok: payload.ok,
+                        error: payload.error.clone(),
+                        create_prf: summary.map(|entry| entry.create_prf),
+                        assert_prf: summary.map(|entry| entry.assert_prf),
+                    },
+                );
+            }
+            done
         }
         ("POST", "/finish") => {
             let payload = finish(flow, app, &body);
@@ -378,6 +529,10 @@ fn emit_done(app: &AppHandle, mode: &Mode, payload: &DonePayload) {
     let _ = app.emit(event, payload);
 }
 
+fn emit_diagnose(app: &AppHandle, payload: &DiagnoseDonePayload) {
+    let _ = app.emit(DIAGNOSE_DONE_EVENT, payload);
+}
+
 fn finish(flow: &Flow, app: &AppHandle, body: &[u8]) -> DonePayload {
     let result = run_finish(flow, app, body);
     match result {
@@ -402,6 +557,7 @@ fn run_finish(flow: &Flow, app: &AppHandle, body: &[u8]) -> Result<DonePayload, 
     match flow.mode {
         Mode::Enroll => finish_enroll(flow, &prf_output, &payload.credential),
         Mode::Unlock => finish_unlock(flow, app, &prf_output, &payload.credential),
+        Mode::Diagnose => Err("el diagnóstico usa el endpoint /step".to_string()),
     }
 }
 
@@ -423,23 +579,25 @@ fn finish_enroll(
     let credential_id = URL_SAFE_NO_PAD.encode(passkey.cred_id().as_slice());
     let credential_json = serde_json::to_string(&passkey).map_err(|error| error.to_string())?;
     let secret = flow.secret.as_ref().ok_or(NO_SESSION)?;
-    let salt = flow
-        .sidecar
-        .salt_bytes()
-        .map_err(|error| error.to_string())?;
+    let sidecar = flow.sidecar.as_ref().ok_or("el flujo de enrolado expiró")?;
+    let salt = sidecar.salt_bytes().map_err(|error| error.to_string())?;
     let record = passkey::wrap_record(
         &credential_id,
         &credential_json,
         prf_output,
         &salt,
-        &flow.sidecar.vault_uuid,
+        &sidecar.vault_uuid,
         secret,
     )
     .map_err(|error| error.to_string())?;
-    let mut sidecar = flow.sidecar.clone();
-    sidecar.add(record);
-    sidecar
-        .save(&flow.sidecar_path)
+    let mut updated = sidecar.clone();
+    updated.add(record);
+    let sidecar_path = flow
+        .sidecar_path
+        .as_ref()
+        .ok_or("la ruta del sidecar está ausente")?;
+    updated
+        .save(sidecar_path)
         .map_err(|error| error.to_string())?;
     Ok(DonePayload {
         ok: true,
@@ -467,36 +625,36 @@ fn finish_unlock(
         .map_err(|error| format!("la aserción no verificó: {error}"))?;
 
     let credential_id = URL_SAFE_NO_PAD.encode(public_key.raw_id.as_slice());
-    let salt = flow
+    let sidecar = flow
         .sidecar
-        .salt_bytes()
-        .map_err(|error| error.to_string())?;
-    let vault_uuid = flow.sidecar.vault_uuid.clone();
-    let index = flow
-        .sidecar
+        .as_ref()
+        .ok_or("el flujo de desbloqueo expiró")?;
+    let sidecar_path = flow
+        .sidecar_path
+        .as_ref()
+        .ok_or("la ruta del sidecar está ausente")?;
+    let salt = sidecar.salt_bytes().map_err(|error| error.to_string())?;
+    let vault_uuid = sidecar.vault_uuid.clone();
+    let index = sidecar
         .credentials
         .iter()
         .position(|record| record.credential_id == credential_id)
         .ok_or("esa credencial no está registrada en este vault")?;
 
-    let mut passkey: Passkey = serde_json::from_str(&flow.sidecar.credentials[index].credential)
+    let mut passkey: Passkey = serde_json::from_str(&sidecar.credentials[index].credential)
         .map_err(|error| error.to_string())?;
     if result.needs_update() && passkey.update_credential(&result) == Some(true) {
-        let mut sidecar = flow.sidecar.clone();
-        sidecar.credentials[index].credential =
+        let mut updated = sidecar.clone();
+        updated.credentials[index].credential =
             serde_json::to_string(&passkey).map_err(|error| error.to_string())?;
-        sidecar
-            .save(&flow.sidecar_path)
+        updated
+            .save(sidecar_path)
             .map_err(|error| error.to_string())?;
     }
 
-    let secret = passkey::unwrap_record(
-        &flow.sidecar.credentials[index],
-        prf_output,
-        &salt,
-        &vault_uuid,
-    )
-    .map_err(|error| error.to_string())?;
+    let secret =
+        passkey::unwrap_record(&sidecar.credentials[index], prf_output, &salt, &vault_uuid)
+            .map_err(|error| error.to_string())?;
     let master_key = secret.to_master_key().map_err(|error| error.to_string())?;
     let vault_path = flow.vault_path.clone().ok_or("ruta del vault ausente")?;
     let vault = Vault::open(&vault_path, &master_key).map_err(|error| error.to_string())?;
@@ -524,6 +682,98 @@ fn finish_unlock(
         vault_name: Some(name),
         entry_count: Some(entry_count),
     })
+}
+
+fn diagnose_step(flow: &mut Flow, body: &[u8]) -> (DiagnoseStepResponse, bool) {
+    match diagnose_run(flow, body) {
+        Ok(response) => {
+            let done = response.next.is_none();
+            (response, done)
+        }
+        Err(error) => (
+            DiagnoseStepResponse {
+                ok: false,
+                error: Some(error),
+                next: None,
+                options: None,
+                summary: None,
+            },
+            true,
+        ),
+    }
+}
+
+fn diagnose_run(flow: &mut Flow, body: &[u8]) -> Result<DiagnoseStepResponse, String> {
+    let payload: DiagnoseStepRequest =
+        serde_json::from_slice(body).map_err(|_| "payload inválido")?;
+    if payload.token != flow.token {
+        return Err("token inválido".to_string());
+    }
+    match payload.stage.as_str() {
+        "create" => {
+            let registration = flow
+                .registration
+                .as_ref()
+                .ok_or("el paso 1 del diagnóstico expiró")?;
+            let register: RegisterPublicKeyCredential =
+                serde_json::from_value(payload.credential.clone())
+                    .map_err(|error| format!("la atestación es ilegible: {error}"))?;
+            let passkey = flow
+                .webauthn
+                .finish_passkey_registration(&register, registration)
+                .map_err(|error| format!("la atestación no verificó: {error}"))?;
+            flow.diagnose_create = Some(DiagnosePrf {
+                enabled: payload.prf_enabled,
+                first: payload.prf_first.unwrap_or(false),
+            });
+            let (challenge, authentication) = flow
+                .webauthn
+                .start_passkey_authentication(std::slice::from_ref(&passkey))
+                .map_err(|error| error.to_string())?;
+            flow.authentication = Some(authentication);
+            let options = serde_json::to_value(&challenge).map_err(|error| error.to_string())?;
+            Ok(DiagnoseStepResponse {
+                ok: true,
+                error: None,
+                next: Some("assert".to_string()),
+                options: Some(options),
+                summary: None,
+            })
+        }
+        "assert" => {
+            let public_key: PublicKeyCredential =
+                serde_json::from_value(payload.credential.clone())
+                    .map_err(|error| format!("la aserción es ilegible: {error}"))?;
+            let authentication = flow
+                .authentication
+                .as_ref()
+                .ok_or("el paso 2 del diagnóstico expiró")?;
+            let result = flow
+                .webauthn
+                .finish_passkey_authentication(&public_key, authentication)
+                .map_err(|error| format!("la aserción no verificó: {error}"))?;
+            let create = flow.diagnose_create.unwrap_or(DiagnosePrf {
+                enabled: None,
+                first: false,
+            });
+            Ok(DiagnoseStepResponse {
+                ok: true,
+                error: None,
+                next: None,
+                options: None,
+                summary: Some(DiagnoseSummary {
+                    create_prf: create.first,
+                    create_prf_enabled: create.enabled,
+                    assert_prf: payload.prf_first.unwrap_or(false),
+                    assert_prf_enabled: payload.prf_enabled,
+                    assert_user_verified: result.user_verified(),
+                    assert_backup_state: result.backup_state(),
+                    assert_backup_eligible: result.backup_eligible(),
+                }),
+            })
+        }
+        _ => Err("etapa de diagnóstico desconocida".to_string()),
+    }
 }
 
 fn read_request(stream: &mut TcpStream) -> Option<(String, String, Option<String>, Vec<u8>)> {

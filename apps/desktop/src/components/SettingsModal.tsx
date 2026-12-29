@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Fingerprint, KeyRound, Trash2, X } from "lucide-react";
+import { Activity, Fingerprint, KeyRound, Trash2, X } from "lucide-react";
 import { sshAgentStart, sshAgentStatus, sshAgentStop, type AgentStatus } from "../lib/tauri";
 import type { PasskeyInfo } from "../lib/tauri";
 import { useI18n, type Language } from "../lib/i18n";
@@ -72,6 +72,7 @@ interface SettingsModalProps {
   passkeys: PasskeyInfo[];
   onEnrollPasskey: () => void;
   onRevokePasskey: (credentialId: string) => void;
+  onDiagnosePasskey: () => void;
 }
 
 export function SettingsModal({
@@ -85,6 +86,7 @@ export function SettingsModal({
   passkeys,
   onEnrollPasskey,
   onRevokePasskey,
+  onDiagnosePasskey,
 }: SettingsModalProps) {
   const { t, lang, setLanguage } = useI18n();
   const { theme, setTheme } = useTheme();
@@ -641,6 +643,10 @@ export function SettingsModal({
                 <button type="button" className="ghost-button" onClick={onEnrollPasskey}>
                   <Fingerprint size={15} aria-hidden="true" />
                   {t("Registrar passkey…")}
+                </button>
+                <button type="button" className="ghost-button" onClick={onDiagnosePasskey}>
+                  <Activity size={15} aria-hidden="true" />
+                  {t("Diagnosticar PRF…")}
                 </button>
               </div>
 

@@ -551,5 +551,11 @@ export const EN_STRINGS: Record<string, string> = {
   "Esta bóveda todavía no tiene passkeys registradas.": "This vault has no enrolled passkeys yet.",
   "Quitar passkey": "Remove passkey",
   "Registrar passkey…": "Enroll passkey…",
+  "Diagnosticar PRF…": "Diagnose PRF…",
+  "Diagnóstico PRF: create() y get() devolvieron PRF.": "PRF diagnosis: create() and get() both returned PRF.",
+  "Diagnóstico PRF: solo get() devolvió PRF.": "PRF diagnosis: only get() returned PRF.",
+  "Diagnóstico PRF: solo create() devolvió PRF.": "PRF diagnosis: only create() returned PRF.",
+  "Diagnóstico PRF: create() y get() no devolvieron PRF.": "PRF diagnosis: neither create() nor get() returned PRF.",
+  "No se pudo completar el diagnóstico.": "The diagnosis could not be completed.",
   "Salir": "Quit",
 };

@@ -25,6 +25,7 @@ function renderModal(
   passkeys: PasskeyInfo[] = [],
   onEnrollPasskey = vi.fn(),
   onRevokePasskey = vi.fn(),
+  onDiagnosePasskey = vi.fn(),
 ) {
   const onIdleLockChange = vi.fn();
   const onExport = vi.fn();
@@ -41,9 +42,19 @@ function renderModal(
       passkeys={passkeys}
       onEnrollPasskey={onEnrollPasskey}
       onRevokePasskey={onRevokePasskey}
+      onDiagnosePasskey={onDiagnosePasskey}
     />,
   );
-  return { onChange, onClose, onIdleLockChange, onExport, onImport, onEnrollPasskey, onRevokePasskey };
+  return {
+    onChange,
+    onClose,
+    onIdleLockChange,
+    onExport,
+    onImport,
+    onEnrollPasskey,
+    onRevokePasskey,
+    onDiagnosePasskey,
+  };
 }
 
 beforeEach(() => {
@@ -346,5 +357,13 @@ describe("SettingsModal", () => {
     expect(screen.getByText("abc123xyz789…")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Quitar passkey" }));
     expect(onRevokePasskey).toHaveBeenCalledWith("abc123xyz789-long");
+  });
+
+  it("permite diagnosticar el soporte PRF", () => {
+    const { onDiagnosePasskey } = renderModal();
+    fireEvent.click(screen.getByRole("tab", { name: "Seguridad" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Diagnosticar PRF…" }));
+    expect(onDiagnosePasskey).toHaveBeenCalled();
   });
 });

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Vaultix — Diagnóstico PRF</title>
+    <link rel="stylesheet" href="/diag.css" />
+  </head>
+  <body>
+    <main class="card">
+      <h1>Diagnóstico PRF</h1>
+      <p class="intro">
+        Comprueba si tu autenticador soporta PRF (hmac-secret CTAP2) en los dos
+        momentos: al crear una passkey (<code>create()</code>) y al autenticar
+        con la misma (<code>get()</code>). No se guarda ninguna credencial.
+      </p>
+      <section class="step">
+        <h2>Paso 1 · Crear una passkey (create)</h2>
+        <p id="status-1" class="status">Preparando…</p>
+        <pre id="detail-1" class="detail" hidden></pre>
+      </section>
+      <section class="step">
+        <h2>Paso 2 · Autenticar con la misma passkey (get)</h2>
+        <p id="status-2" class="status">Se habilita cuando el paso 1 termine.</p>
+        <pre id="detail-2" class="detail" hidden></pre>
+        <button id="continue" type="button" hidden>Continuar al paso 2</button>
+      </section>
+      <section class="step" id="verdict-section" hidden>
+        <h2>Resultado</h2>
+        <p id="verdict" class="status"></p>
+      </section>
+    </main>
+    <script src="/diag.js"></script>
+  </body>
+</html>

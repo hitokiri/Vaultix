@@ -262,11 +262,23 @@ export interface PasskeyDone {
   entryCount?: number | null;
 }
 
+export interface PasskeyDiagnoseDone {
+  ok: boolean;
+  error?: string | null;
+  createPrf?: boolean | null;
+  assertPrf?: boolean | null;
+}
+
 export const PASSKEY_ENROLL_EVENT = "passkey-enroll-done";
 export const PASSKEY_UNLOCK_EVENT = "passkey-unlock-done";
+export const PASSKEY_DIAGNOSE_EVENT = "passkey-diagnose-done";
 
 export function passkeyEnrollStart(): Promise<string> {
   return invoke("passkey_enroll_start");
+}
+
+export function passkeyDiagnoseStart(): Promise<string> {
+  return invoke("passkey_diagnose_start");
 }
 
 export function passkeyUnlockStart(vaultPath: string): Promise<string> {

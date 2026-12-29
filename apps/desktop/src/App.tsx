@@ -16,6 +16,7 @@ import {
   autoType,
   exportVault,
   importVault,
+  passkeyDiagnoseStart,
   passkeyEnrollStart,
   passkeyList,
   passkeyRevoke,
@@ -30,8 +31,8 @@ import {
   vaultOpen,
   wifiConnect,
 } from "./lib/tauri";
-import type { PasskeyDone, PasskeyInfo, RpcEntry } from "./lib/tauri";
-import { PASSKEY_ENROLL_EVENT, PASSKEY_UNLOCK_EVENT } from "./lib/tauri";
+import type { PasskeyDiagnoseDone, PasskeyDone, PasskeyInfo, RpcEntry } from "./lib/tauri";
+import { PASSKEY_DIAGNOSE_EVENT, PASSKEY_ENROLL_EVENT, PASSKEY_UNLOCK_EVENT } from "./lib/tauri";
 import { entryToWrites, mapRpcEntry, mapRpcEntries } from "./lib/vaultMapping";
 import { checkForUpdate, installUpdate, openReleasePage, restartApp } from "./lib/updater";
 import type { Update, UpdateProgress } from "./lib/updater";
@@ -103,6 +104,7 @@ export default function App() {
   const [vaultPath, setVaultPath] = useState<string | null>(null);
   const [passkeys, setPasskeys] = useState<PasskeyInfo[]>([]);
   const passkeyWaiter = useRef<((payload: PasskeyDone) => void) | null>(null);
+  const diagnoseWaiter = useRef<((payload: PasskeyDiagnoseDone) => void) | null>(null);
   const [showDocs, setShowDocs] = useState(false);
   const [showAutoType, setShowAutoType] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -283,6 +285,9 @@ export default function App() {
       }),
       listen<PasskeyDone>(PASSKEY_UNLOCK_EVENT, (event) => {
         if (!cancelled) passkeyWaiter.current?.(event.payload);
+      }),
+      listen<PasskeyDiagnoseDone>(PASSKEY_DIAGNOSE_EVENT, (event) => {
+        if (!cancelled) diagnoseWaiter.current?.(event.payload);
       }),
     ];
     const fns: Array<() => void> = [];
@@ -538,6 +543,42 @@ export default function App() {
     } catch {
       passkeyWaiter.current = null;
       showToast(t("No se pudo registrar la passkey."), "info");
+    }
+  }
+
+  function waitDiagnoseDone(): Promise<PasskeyDiagnoseDone> {
+    return new Promise((resolve) => {
+      diagnoseWaiter.current = resolve;
+    });
+  }
+
+  function diagnoseVerdict(result: PasskeyDiagnoseDone): string {
+    if (result.createPrf && result.assertPrf) {
+      return "Diagnóstico PRF: create() y get() devolvieron PRF.";
+    }
+    if (!result.createPrf && result.assertPrf) {
+      return "Diagnóstico PRF: solo get() devolvió PRF.";
+    }
+    if (result.createPrf && !result.assertPrf) {
+      return "Diagnóstico PRF: solo create() devolvió PRF.";
+    }
+    return "Diagnóstico PRF: create() y get() no devolvieron PRF.";
+  }
+
+  async function handleDiagnosePasskey() {
+    try {
+      const url = await passkeyDiagnoseStart();
+      await openExternalUrl(url);
+      const result = await waitDiagnoseDone();
+      diagnoseWaiter.current = null;
+      if (!result.ok) {
+        showToast(result.error ?? t("No se pudo completar el diagnóstico."), "info");
+        return;
+      }
+      showToast(t(diagnoseVerdict(result)));
+    } catch {
+      diagnoseWaiter.current = null;
+      showToast(t("No se pudo completar el diagnóstico."), "info");
     }
   }
 
@@ -986,6 +1027,7 @@ export default function App() {
           passkeys={passkeys}
           onEnrollPasskey={() => void handleEnrollPasskey()}
           onRevokePasskey={(credentialId) => void handleRevokePasskey(credentialId)}
+          onDiagnosePasskey={() => void handleDiagnosePasskey()}
         />
       ) : null}
 

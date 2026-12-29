@@ -92,6 +92,7 @@ pub fn run() {
             commands::vault_export,
             commands::vault_import,
             commands::passkey_enroll_start,
+            commands::passkey_diagnose_start,
             commands::passkey_unlock_start,
             commands::passkey_cancel,
             commands::passkey_list,

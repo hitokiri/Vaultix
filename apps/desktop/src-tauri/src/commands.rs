@@ -687,6 +687,16 @@ pub async fn passkey_enroll_start(
     crate::passkey_server::start_enroll(&app, &state)
 }
 
+/// Arranca el diagnóstico PRF (create + get sobre la misma credencial) y
+/// devuelve la URL del navegador del sistema. No requiere la bóveda abierta.
+#[tauri::command]
+pub async fn passkey_diagnose_start(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> CommandResult<String> {
+    crate::passkey_server::start_diagnose(&app, &state)
+}
+
 /// Arranca el desbloqueo con passkey de un vault y devuelve la URL del
 /// navegador del sistema para la ceremonia WebAuthn.
 #[tauri::command]
