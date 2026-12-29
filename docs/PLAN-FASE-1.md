@@ -292,6 +292,9 @@ selector de idioma en la cabecera, adaptados a Vaultix:
   el render de GitHub. **Implementado (2026-12-28): `README.en.md` creado con la
   traducción completa y selector `for-the-badge` en ambos READMEs (en el ES el
   ENGLISH enlaza al EN y viceversa; el badge de la versión actual queda sin enlace).**
+  **Intercambio (2026-12-29, pedido del usuario): el inglés pasa a ser el `README.md`
+  por defecto y la versión en español vive en `README.es.md`; selectores y script de
+  badges actualizados.**
 - [x] Mantener badges y selector sincronizados al cambiar versión o plataformas.
   **Automatizado (2026-12-28): `scripts/check-readme-badges.mjs` compara el conjunto
   de badges de `README.md` y `README.en.md`, valida el selector (el badge del idioma
@@ -299,6 +302,8 @@ selector de idioma en la cabecera, adaptados a Vaultix:
   badge de versión o release, lo contrasta con `apps/desktop/src-tauri/Cargo.toml`.
   Se ejecuta en CI (job frontend, paso «Badges y selector del README»), así que la
   revisión manual de cada lote ya no es necesaria; probado en positivo y en negativo.**
+  **(2026-12-29: tras el intercambio EN/ES el script compara `README.md` (inglés) y
+  `README.es.md`.)**
 
 Queda fuera: badges dinámicos desde CI (el proyecto aún no tiene CI) y traducción
 automática del README.

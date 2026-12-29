@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Verifica que los badges y el selector de idioma de README.md y README.en.md
-// se mantengan sincronizados (checklist manual del item §12 de docs/PLAN-FASE-1.md).
+// Verifica que los badges y el selector de idioma de README.md (inglés, el
+// por defecto) y README.es.md (español) se mantengan sincronizados
+// (checklist manual del item §12 de docs/PLAN-FASE-1.md).
 // Comprueba: mismo conjunto de badges en ambos idiomas, selector bien enlazado
 // (el badge del idioma actual queda sin enlace) y, si aparece un badge de
 // versión o release, que coincida con la versión de apps/desktop/src-tauri/Cargo.toml.
@@ -22,8 +23,8 @@ function badges(text) {
   return [...new Set(text.match(BADGE_RE) ?? [])]
 }
 
-const es = read('README.md')
-const en = read('README.en.md')
+const es = read('README.es.md')
+const en = read('README.md')
 const problems = []
 
 const esBadges = badges(es.text)
@@ -31,17 +32,17 @@ const enBadges = badges(en.text)
 const enSet = new Set(enBadges)
 const esSet = new Set(esBadges)
 for (const badge of esBadges) {
-  if (!enSet.has(badge)) problems.push(`README.en.md no tiene el badge ${badge}`)
+  if (!enSet.has(badge)) problems.push(`README.md no tiene el badge ${badge}`)
 }
 for (const badge of enBadges) {
-  if (!esSet.has(badge)) problems.push(`README.md no tiene el badge ${badge}`)
+  if (!esSet.has(badge)) problems.push(`README.es.md no tiene el badge ${badge}`)
 }
 
 // Selector: cada README enlaza el badge del otro idioma en su propia línea y
 // deja el badge del idioma actual sin enlace.
 const selectors = [
-  { doc: es, other: 'README.en.md', current: 'ESPA%C3%91OL', linked: 'ENGLISH' },
-  { doc: en, other: 'README.md', current: 'ENGLISH', linked: 'ESPA%C3%91OL' },
+  { doc: es, other: 'README.md', current: 'ESPA%C3%91OL', linked: 'ENGLISH' },
+  { doc: en, other: 'README.es.md', current: 'ENGLISH', linked: 'ESPA%C3%91OL' },
 ]
 for (const { doc, other, current, linked } of selectors) {
   const lines = doc.text.split('\n')
