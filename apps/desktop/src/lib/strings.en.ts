@@ -546,8 +546,8 @@ export const EN_STRINGS: Record<string, string> = {
   "Passkey eliminada.": "Passkey removed.",
   "No se pudo eliminar la passkey.": "The passkey could not be removed.",
   "Passkeys de la bóveda": "Vault passkeys",
-  "Una passkey con la extensión PRF puede desbloquear esta bóveda: desenvuelve la contraseña o el keyfile con AES-256-GCM usando una clave derivada del autenticador. Registrala desde el navegador del sistema con un autenticador compatible (teléfono, Windows Hello, Touch ID).":
-    "A passkey with the PRF extension can unlock this vault: it unwraps the password or keyfile with AES-256-GCM using a key derived from the authenticator. Enroll it from the system browser with a compatible authenticator (phone, Windows Hello, Touch ID).",
+  "Una passkey con la extensión PRF puede desbloquear esta bóveda: desenvuelve la contraseña o el keyfile con AES-256-GCM usando una clave derivada del autenticador. Registrala desde el navegador del sistema con un proveedor compatible: en el teléfono, Google Password Manager (Samsung Pass no expone hmac-secret), o una llave de seguridad con PRF (p. ej. YubiKey 5).":
+    "A passkey with the PRF extension can unlock this vault: it unwraps the password or keyfile with AES-256-GCM using a key derived from the authenticator. Enroll it from the system browser with a compatible provider: on the phone, Google Password Manager (Samsung Pass does not expose hmac-secret), or a PRF-capable security key (e.g. YubiKey 5).",
   "Esta bóveda todavía no tiene passkeys registradas.": "This vault has no enrolled passkeys yet.",
   "Quitar passkey": "Remove passkey",
   "Registrar passkey…": "Enroll passkey…",

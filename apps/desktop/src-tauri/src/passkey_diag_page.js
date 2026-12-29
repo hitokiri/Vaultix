@@ -239,7 +239,7 @@ function showVerdict(summary) {
     text = "Solo create() devolvió PRF: caso raro; reportá este resultado.";
   } else {
     text =
-      "Ningún tiempo devolvió PRF: este autenticador/proveedor no expone hmac-secret. Probá con una llave de seguridad con PRF (p. ej. YubiKey 5) o seguís con contraseña/keyfile.";
+      "Ningún tiempo devolvió PRF: este proveedor no expone hmac-secret. En la hoja de passkeys del teléfono elegí uno compatible — p. ej. Google Password Manager («More options» si aparecen varios; Samsung Pass no lo expone) — o probá con una llave de seguridad con PRF (p. ej. YubiKey 5). Si no, seguís con contraseña/keyfile.";
   }
   const extras = [
     `userVerified: ${summary.assertUserVerified ? "sí" : "no"}`,

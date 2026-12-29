@@ -116,7 +116,7 @@ async function main() {
     fail(
       "El autenticador no soporta PRF (hmac-secret CTAP2): respondió " +
         detail +
-        ". Usá contraseña o keyfile, o probá con un autenticador que traiga PRF, por ejemplo una YubiKey 5 con firmware reciente o un teléfono reciente.",
+        ". Este proveedor no expone hmac-secret. En la hoja de passkeys del teléfono elegí uno compatible — p. ej. Google Password Manager («More options» si aparecen varios; Samsung Pass no lo expone) — o una llave de seguridad con PRF (p. ej. YubiKey 5). Si no, seguí con contraseña o keyfile.",
     );
     return;
   }

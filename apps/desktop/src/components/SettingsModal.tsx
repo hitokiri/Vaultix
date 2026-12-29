@@ -615,7 +615,7 @@ export function SettingsModal({
               <div className="ssh-agent-block passkey-block">
                 <strong>{t("Passkeys de la bóveda")}</strong>
                 <p className="modal-hint">
-                  {t("Una passkey con la extensión PRF puede desbloquear esta bóveda: desenvuelve la contraseña o el keyfile con AES-256-GCM usando una clave derivada del autenticador. Registrala desde el navegador del sistema con un autenticador compatible (teléfono, Windows Hello, Touch ID).")}
+                  {t("Una passkey con la extensión PRF puede desbloquear esta bóveda: desenvuelve la contraseña o el keyfile con AES-256-GCM usando una clave derivada del autenticador. Registrala desde el navegador del sistema con un proveedor compatible: en el teléfono, Google Password Manager (Samsung Pass no expone hmac-secret), o una llave de seguridad con PRF (p. ej. YubiKey 5).")}
                 </p>
                 {passkeys.length === 0 ? (
                   <p className="modal-hint">
