@@ -402,8 +402,8 @@ sistema** (teléfono con código QR, Windows Hello, Touch ID…):
 
 1. Con la bóveda abierta, andá a **Ajustes → Seguridad → Passkeys de la bóveda** y
    pulsá **«Registrar passkey…»**. Se abre el navegador del sistema con la ceremonia
-   WebAuthn; el autenticador debe soportar la **extensión PRF** (passkeys recientes de
-   teléfono y de plataforma).
+   WebAuthn; el proveedor de passkeys debe exponer la **extensión PRF**
+   (`hmac-secret`) — no todas la expone (ver más abajo).
 2. Vaultix pide al autenticador una salida PRF y con ella deriva una clave
    (HKDF-SHA256) que **envuelve con AES-256-GCM la contraseña maestra y el keyfile**
    de la bóveda. El blob queda en un sidecar `<archivo>.vaultix` junto al `.kdbx`,
@@ -415,6 +415,18 @@ sistema** (teléfono con código QR, Windows Hello, Touch ID…):
 4. **Quitar** elimina una passkey del sidecar; al revocar la última, el sidecar se
    borra.
 
+**Elegí el proveedor correcto en el teléfono.** Al escanear el QR aparece la hoja de
+passkeys del sistema y el proveedor elegido decide si la ceremonia funciona. Medido en
+un S25 Ultra (One UI): **Samsung Pass no expone `hmac-secret`** y la ceremonia falla;
+**Google Password Manager sí** (salida PRF de 32 bytes, verificada en el enrolado y en
+el desbloqueo). Si aparecen varios proveedores, tocá **«Más opciones»** y elegí Google
+Password Manager o una llave de seguridad con PRF (p. ej. YubiKey 5).
+
+**Si la ceremonia falla**, probá **Ajustes → Seguridad → «Diagnosticar PRF…»**: es una
+ceremonia de prueba que no toca la bóveda y reporta si el proveedor expone PRF al
+registrar (`create`) y al autenticar (`assert`/`get`), junto con los flags del
+autenticador.
+
 Notas:
 
 - La passkey **no reemplaza** a la contraseña maestra: la protege. Si perdés el acceso
@@ -423,6 +435,10 @@ Notas:
   archivo `.kdbx`.
 - Se usa el navegador del sistema (no la webview embebida) porque es el único con
   acceso aislado al autenticador del sistema.
+- WebAuthn es tecnología Baseline (la soportan todos los navegadores modernos). La
+  extensión PRF en Firefox funciona completa desde la v135 (parcial desde la v111);
+  el enlace híbrido por QR, en cambio, es capacidad de los navegadores basados en
+  Chromium.
 
 ### Cambios externos del archivo
 

@@ -54,13 +54,13 @@ diseñador, y documentación formal (`docs/MANUAL-USUARIO.md`, `docs/MANUAL-USUA
 del visor de documentación de la app.
 
 - `cargo test --workspace` → verde (core + app Tauri).
-- `npm test` → 137 tests de UI pasan (jsdom, con mocks de Tauri como fixtures).
+- `npm test` → 146 tests de UI pasan (jsdom, con mocks de Tauri como fixtures).
 - `npm run typecheck` y `npm run build` → pasan.
 - Apertura y creación de bóvedas reales con contraseña maestra y keyfile (raw/hex).
 - CRUD de entradas real: crear, editar, eliminar, favoritos y etiquetas con auto-guardado.
 - Plantillas dinámicas con campos protegidos, passkeys (`KPEX_PASSKEY_*`), TOTP y campos
   personalizados; mapeo a claves estándar de KeePass para interop.
-- El desbloqueo con YubiKey y passkey del teléfono sigue **simulado en la UI** (fase posterior).
+- El desbloqueo con passkey del teléfono es **real** (WebAuthn + PRF, validado end-to-end); el de YubiKey sigue **simulado en la UI** (fase posterior).
 - Las plantillas personalizadas del diseñador se persisten en el directorio de
   configuración del sistema (`custom_templates.json`).
 - Los mocks de datos quedan únicamente como fixtures de tests.
@@ -78,7 +78,7 @@ del visor de documentación de la app.
 - Sidebar con categorías, favoritos, etiquetas y contadores; búsqueda por título, etiquetas y
   campos no sensibles; atajo `⌘K` / `Ctrl+K`.
 - Plantilla Wi-Fi con código QR `WIFI:` y conexión automática de la red (nmcli/netsh/CoreWLAN).
-- Login con contraseña maestra y keyfile opcional (raw/hex); YubiKey y passkey simulados.
+- Login con contraseña maestra, keyfile opcional (raw/hex) y desbloqueo con passkey del teléfono real (WebAuthn PRF); YubiKey simulado.
 - UI responsive con i18n ES/EN (detección del idioma del sistema + toggle manual) y tema
   claro/oscuro persistido, aplicados a toda la app incluida la pantalla de bloqueo.
 - Auto-detección de plantilla por campos característicos (SSID, BSSID, passkey, etc.): re-infiere
@@ -157,7 +157,7 @@ spikes/sync-conflict/       Política de conflictos y merge
 
 - **KDBX 4.1 obligatorio.** El spike `kdbx-roundtrip` verifica round-trip de campos custom, campos protegidos, tags, custom data y meta custom data.
 - **YubiKey:** se porta el algoritmo de KeePassXC, no KeeChallenge. El challenge es el seed del KDF; la respuesta HMAC-SHA1 se calcula con padding PKCS#7 a 64 bytes. El crate `keepass` 0.18.9 no es compatible con KeePassXC en su implementación `LocalChallenge`, por lo que Vaultix necesitará un adaptador propio o un parche.
-- **Passkey del teléfono:** WebAuthn con passkey del sistema y extensión PRF para derivar una clave que desenvuelve la credencial del vault. Usa transporte híbrido (QR + Bluetooth + internet); no funciona por LAN pura.
+- **Passkey del teléfono:** WebAuthn con passkey del sistema y extensión PRF para derivar una clave que desenvuelve la credencial del vault. Usa transporte híbrido (QR + Bluetooth + internet); no funciona por LAN pura. Requiere un proveedor compatible con PRF: Google Password Manager la expone; Samsung Pass no.
 - **Passkeys de sitios/apps:** formato KDBX `KPEX_PASSKEY_*`, compatible con KeePassXC y KeePassDX 4.2+.
 - **Sync:** proveedores de nube y LAN, con copia de conflicto antes de mergear. Nunca last-writer-wins silencioso.
 - **Extensión de navegador:** compatible con el protocolo de KeePassXC-Browser.
@@ -175,7 +175,7 @@ spikes/sync-conflict/       Política de conflictos y merge
 ## Próximos pasos
 
 1. Terminar el backlog restante de `docs/PLAN-FASE-1.md` §10: SSH agent (KeeAgent), Auto-Type, minimizar a bandeja al abrir URL, estilo de iconos del toolbar / ocultar toolbar-menubar y bloqueo por sesión del sistema en macOS/Windows.
-2. Reemplazar los mocks de YubiKey y passkey por flujos nativos (Fase 2).
+2. Reemplazar el mock de YubiKey por su flujo nativo (Fase 2); el de passkey del teléfono ya es real.
 3. Implementar sync y extensión de navegador (Fase 3+).
 4. Añadir importación/exportación y campos binarios/adjuntos.
 

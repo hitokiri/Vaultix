@@ -69,7 +69,7 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   hotkey global de Auto-Type (`CommandOrControl+Alt+A`, best-effort: si el SO lo
   rechaza la app sigue funcionando), y construye el icono de la bandeja del sistema
   (`tray.rs`, best-effort: sin bandeja disponible la app sigue solo con ventana).
-- `invoke_handler` registra los 35 comandos de la tabla siguiente.
+- `invoke_handler` registra los 32 comandos de la tabla siguiente.
 
 ### 3.2 Comandos Tauri (RPC frontend ↔ backend)
 
@@ -96,6 +96,7 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
 | `vault_export` | Exporta la bóveda abierta a JSON (`RpcEntry` completo) o CSV KeePassXC (`Title,Username,Password,URL,Notes`) en la ruta elegida. |
 | `vault_import` | Importa JSON o CSV a payloads `EntryWrite`, los añade en la raíz, hace backup y guarda; devuelve `{ format, path, entries }`. |
 | `passkey_enroll_start` | Arranca la ceremonia WebAuthn de registro (passkey_server loopback) con la sesión abierta; devuelve la URL local a abrir en el navegador del sistema. |
+| `passkey_diagnose_start` | Ceremonia de diagnóstico PRF (create + get de prueba, timeout de 600 s): reporta si el proveedor expone `hmac-secret` sin tocar el sidecar; devuelve la URL local a abrir en el navegador del sistema. |
 | `passkey_unlock_start` | Arranca la ceremonia de authentication contra el sidecar `<vault>.vaultix`; la salida PRF desenvuelve `VaultSecret` y abre la bóveda. |
 | `passkey_cancel` | Marca la cancelación del flujo en curso (`AppState.passkey_cancel`); el servidor la aborta y emite el evento con error. |
 | `passkey_list` | Lista las credenciales del sidecar (`credentialId`); sidecar ausente → lista vacía. |
@@ -109,6 +110,7 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
 | `system-session-lock` | `session_lock.rs` (Linux: sondea `LockedHint` de logind vía D-Bus cada 2 s; macOS: notificaciones distribuidas `com.apple.screenIsLocked/Unlocked`; Windows: notificaciones WTS de sesión en una ventana oculta) | `lib/sessionLock.ts` → mismo `handleLock` del timeout |
 | `passkey-enroll-done` | `passkey_server.rs` (fin de la ceremonia de registro: `{ ok, error?, vaultName?, entryCount? }`) | `App.tsx` → toast + refresh de la lista de passkeys |
 | `passkey-unlock-done` | `passkey_server.rs` (fin de la ceremonia de desbloqueo, mismo payload) | `App.tsx` → resuelve la espera del flujo y abre la bóveda |
+| `passkey-diagnose-done` | `passkey_server.rs` (fin de la ceremonia de diagnóstico: `{ ok, error?, create_prf?, assert_prf? }`) | `App.tsx` → toast con el veredicto |
 
 ### 3.4 Módulos de apoyo
 
@@ -148,15 +150,17 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   comas/comillas/saltos) y `json_to_entries`/`csv_to_entries` (plantilla `login` por
   defecto, columna `Title` obligatoria en CSV, filas sin título se ignoran). Los
   comandos `vault_export`/`vault_import` solo mueven bytes y persisten.
-- **`passkey_server.rs`** — desbloqueo/enrolado con passkey (WebAuthn PRF): servidor
-  HTTP loopback efímero (127.0.0.1, puerto aleatorio, token de un solo uso, chequeo de
-  `Origin`, timeout de 180 s) que sirve la página de la ceremonia
-  (`passkey_page.html`/`passkey_page.js`, CSP estricta) y orquesta `webauthn-rs` 0.6
-  (registro/authentication con `extensions.prf.eval`). La salida PRF viaja por
-  `vaultix-core::passkey`: HKDF-SHA256 → AES-256-GCM sobre `VaultSecret` (contraseña +
-  keyfile) con AAD ligado a UUID de bóveda + credencial; el blob vive en el sidecar
-  `<vault>.vaultix`. Emite `passkey-enroll-done`/`passkey-unlock-done`;
-  `passkey_cancel` aborta el flujo en curso.
+- **`passkey_server.rs`** — desbloqueo/enrolado/diagnóstico con passkey (WebAuthn
+  PRF): servidor HTTP loopback efímero (127.0.0.1, puerto aleatorio, token de un solo
+  uso, chequeo de `Origin`, timeout de 180 s — 600 s en diagnóstico) que sirve la
+  página de la ceremonia (`passkey_page.html`/`passkey_page.js`, o
+  `passkey_diag_page.*` en el modo `Diagnose`, CSP estricta) y orquesta `webauthn-rs`
+  0.6 (registro/authentication con `extensions.prf.eval`; el modo diagnóstico prueba
+  create + get vía `/step` y reporta `create_prf`/`assert_prf`). La salida PRF viaja
+  por `vaultix-core::passkey`: HKDF-SHA256 → AES-256-GCM sobre `VaultSecret`
+  (contraseña + keyfile) con AAD ligado a UUID de bóveda + credencial; el blob vive
+  en el sidecar `<vault>.vaultix`. Emite `passkey-enroll-done`/`passkey-unlock-done`/
+  `passkey-diagnose-done`; `passkey_cancel` aborta el flujo en curso.
 
 ## 4. Frontend (src)
 
@@ -401,4 +405,5 @@ Los tests de keychain se saltean automáticamente sin keychain del sistema (CI);
 - Bloqueo por sesión del sistema: Linux, macOS y Windows (FFI crudo de CoreFoundation
   y user32/wtsapi32; el crate `zbus` queda gateado a Linux).
 - Plantillas del diseñador: solo en memoria (persistencia pendiente).
-- YubiKey y passkey del teléfono: simulados en la UI (Fase 2).
+- YubiKey: simulado en la UI (Fase 2). La passkey del teléfono es real (WebAuthn
+  PRF, validada end-to-end con Google Password Manager).

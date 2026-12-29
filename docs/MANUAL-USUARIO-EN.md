@@ -386,8 +386,8 @@ Besides the master password, the vault can be unlocked with a **system passkey**
 
 1. With the vault open, go to **Settings → Security → Vault passkeys** and press
    **«Enroll passkey…»**. The system browser opens with the WebAuthn ceremony; the
-   authenticator must support the **PRF extension** (recent phone and platform
-   passkeys do).
+   passkey provider must expose the **PRF extension** (`hmac-secret`) — not all do
+   (see below).
 2. Vaultix asks the authenticator for a PRF output and derives a key from it
    (HKDF-SHA256) that **wraps the master password and keyfile with AES-256-GCM**. The
    blob lives in a sidecar `<file>.vaultix` next to the `.kdbx`, bound to the vault
@@ -399,6 +399,18 @@ Besides the master password, the vault can be unlocked with a **system passkey**
 4. **Remove** deletes a passkey from the sidecar; revoking the last one deletes the
    sidecar.
 
+**Pick the right provider on the phone.** Scanning the QR opens the system passkey
+sheet, and the chosen provider decides whether the ceremony works. Measured on a
+S25 Ultra (One UI): **Samsung Pass does not expose `hmac-secret`** and the ceremony
+fails; **Google Password Manager does** (32-byte PRF output, verified for both
+enrollment and unlock). If several providers appear, tap **"More options"** and pick
+Google Password Manager or a PRF-capable security key (e.g. YubiKey 5).
+
+**If the ceremony fails**, try **Settings → Security → "Diagnose PRF…"**: a test
+ceremony that does not touch the vault and reports whether the provider exposes PRF
+on registration (`create`) and authentication (`assert`/`get`), along with the
+authenticator flags.
+
 Notes:
 
 - The passkey does **not replace** the master password: it protects it. If you lose
@@ -407,6 +419,9 @@ Notes:
   file.
 - The system browser is used (not the embedded webview) because it is the only one
   with isolated access to the system authenticator.
+- WebAuthn is a Baseline technology (supported by all modern browsers). The PRF
+  extension works fully in Firefox from v135 (partial from v111); the hybrid QR
+  link, on the other hand, is a Chromium-based-browser capability.
 
 ### External file changes
 

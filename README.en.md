@@ -58,13 +58,13 @@ documentation (`docs/MANUAL-USUARIO.md`, `docs/MANUAL-USUARIO-EN.md`, `docs/ARQU
 with 16 screenshots in `docs/img/` (ES/EN) that also render inside the app's docs viewer.
 
 - `cargo test --workspace` → green (core + Tauri app).
-- `npm test` → 137 UI tests pass (jsdom, with Tauri mocks as fixtures).
+- `npm test` → 146 UI tests pass (jsdom, with Tauri mocks as fixtures).
 - `npm run typecheck` and `npm run build` → pass.
 - Real vault open and creation with master password and keyfile (raw/hex).
 - Real entry CRUD: create, edit, delete, favorites and tags with auto-save.
 - Dynamic templates with protected fields, passkeys (`KPEX_PASSKEY_*`), TOTP and custom fields;
   mapping to standard KeePass keys for interop.
-- YubiKey and phone-passkey unlocking is still **simulated in the UI** (later phase).
+- Phone-passkey unlocking is **real** (WebAuthn + PRF, validated end-to-end); YubiKey unlocking is still **simulated in the UI** (later phase).
 - Designer custom templates are persisted in the system configuration directory
   (`custom_templates.json`).
 - Data mocks remain only as test fixtures.
@@ -83,7 +83,7 @@ with 16 screenshots in `docs/img/` (ES/EN) that also render inside the app's doc
   fields; `⌘K` / `Ctrl+K` shortcut.
 - Wi-Fi template with a `WIFI:` QR code and automatic network connection
   (nmcli/netsh/CoreWLAN).
-- Login with master password and optional keyfile (raw/hex); YubiKey and passkey simulated.
+- Login with master password and optional keyfile (raw/hex) plus real phone-passkey unlock (WebAuthn PRF); YubiKey simulated.
 - Responsive UI with ES/EN i18n (system-language detection + manual toggle) and a persisted
   light/dark theme, applied across the whole app including the lock screen.
 - Template auto-detection by characteristic fields (SSID, BSSID, passkey, etc.): re-infers the
@@ -172,7 +172,8 @@ spikes/sync-conflict/       Conflict policy and merge
   need its own adapter or a patch.
 - **Phone passkey:** WebAuthn with the system passkey and the PRF extension to derive a key that
   unwraps the vault credential. Uses hybrid transport (QR + Bluetooth + internet); pure LAN does
-  not work.
+  not work. Requires a PRF-capable provider: Google Password Manager exposes it; Samsung Pass does
+  not.
 - **Site/app passkeys:** KDBX `KPEX_PASSKEY_*` format, compatible with KeePassXC and KeePassDX
   4.2+.
 - **Sync:** cloud providers and LAN, with a conflict copy before merging. Never silent
@@ -194,7 +195,7 @@ spikes/sync-conflict/       Conflict policy and merge
 1. Finish the remaining backlog of `docs/PLAN-FASE-1.md` §10: SSH agent (KeeAgent), Auto-Type,
    minimize to tray on URL open, toolbar icon style / hide toolbar-menubar and system-session
    locking on macOS/Windows.
-2. Replace the YubiKey and passkey mocks with native flows (Phase 2).
+2. Replace the YubiKey mock with its native flow (Phase 2); the phone-passkey one is already real.
 3. Implement sync and the browser extension (Phase 3+).
 4. Add import/export and binary fields/attachments.
 
