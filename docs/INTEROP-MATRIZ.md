@@ -52,7 +52,9 @@ Cada escenario se marca ✅ cuando el resultado observado coincide con el espera
   `keepass` 0.18.9 son `Value<String>`).
 - **YubiKey challenge-response:** fuera del alcance de Fase 1 (el crate `keepass` no es
   compatible con KeePassXC en `LocalChallenge`; se requiere adaptador propio).
-- **Desbloqueo con passkey del teléfono y sync:** flujos simulados/planificados en Fase 1.
+- **Sync:** planificado para fases posteriores. **El desbloqueo con passkey del teléfono ya no
+  está simulado:** es real (WebAuthn + PRF, validado end-to-end el 2026-12-29 en Samsung/One UI
+  y Xiaomi/HyperOS con proveedor Google); la YubiKey sigue simulada.
 
 ## Inspección rápida con keepassxc-cli (opcional)
 

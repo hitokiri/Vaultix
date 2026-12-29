@@ -404,6 +404,5 @@ Los tests de keychain se saltean automáticamente sin keychain del sistema (CI);
 - Recarga automática tras cambios externos: hoy solo hay aviso.
 - Bloqueo por sesión del sistema: Linux, macOS y Windows (FFI crudo de CoreFoundation
   y user32/wtsapi32; el crate `zbus` queda gateado a Linux).
-- Plantillas del diseñador: solo en memoria (persistencia pendiente).
 - YubiKey: simulado en la UI (Fase 2). La passkey del teléfono es real (WebAuthn
   PRF, validada end-to-end con Google Password Manager).

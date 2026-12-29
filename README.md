@@ -174,10 +174,9 @@ spikes/sync-conflict/       Política de conflictos y merge
 
 ## Próximos pasos
 
-1. Terminar el backlog restante de `docs/PLAN-FASE-1.md` §10: SSH agent (KeeAgent), Auto-Type, minimizar a bandeja al abrir URL, estilo de iconos del toolbar / ocultar toolbar-menubar y bloqueo por sesión del sistema en macOS/Windows.
-2. Reemplazar el mock de YubiKey por su flujo nativo (Fase 2); el de passkey del teléfono ya es real.
-3. Implementar sync y extensión de navegador (Fase 3+).
-4. Añadir importación/exportación y campos binarios/adjuntos.
+1. Reemplazar el mock de YubiKey por su flujo nativo (Fase 2); el de passkey del teléfono ya es real.
+2. Implementar sync y extensión de navegador (Fase 3+).
+3. Añadir campos binarios/adjuntos y más formatos de importación/exportación (Fase 3+).
 
 ## Licencia
 
