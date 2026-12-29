@@ -80,10 +80,11 @@ To unlock you need:
 If something is wrong, Vaultix reports that the password or keyfile is incorrect; the
 vault never opens half-way.
 
-> **Phone passkey:** real unlock method (WebAuthn with the PRF extension); enroll it
-> in Settings → Security and it unlocks the vault without the master password (see
-> "Vault passkeys" in the Security section). **YubiKey** is still a simulated method:
-> it belongs to Phase 2 and does not unlock real vaults yet.
+> **Phone passkeys and hardware keys:** real unlock methods (WebAuthn with the PRF
+> extension); enroll them in Settings → Security and they unlock the vault without the
+> master password (see "Vault passkeys" in the Security section). The **YubiKey** tab
+> reuses the same ceremony: connect a YubiKey 5 (firmware 5.4+) or any PRF-capable key
+> and the browser will offer it in the picker.
 
 ### Remember the password in the system keychain
 

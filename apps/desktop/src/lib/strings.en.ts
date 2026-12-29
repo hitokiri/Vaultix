@@ -240,7 +240,7 @@ export const EN_STRINGS: Record<string, string> = {
   "Base seleccionada: {name}": "Base selected: {name}",
   "Archivo llave cargado: {name}": "Keyfile loaded: {name}",
   "Elegí una base KDBX primero.": "Pick a KDBX base first.",
-  "El desbloqueo con YubiKey se habilita en una fase posterior.": "YubiKey unlock arrives in a later phase.",
+
   "El desbloqueo con passkey se habilita en una fase posterior.": "Passkey unlock arrives in a later phase.",
   "Bóveda bloqueada": "Vault locked",
   "Abrí tu bóveda": "Open your vault",
@@ -262,8 +262,8 @@ export const EN_STRINGS: Record<string, string> = {
   "Hexadecimal": "Hex",
   "Desbloqueando…": "Unlocking…",
   "Desbloquear": "Unlock",
-  "Usá la YubiKey configurada para este archivo. El challenge se deriva del seed del KDF.":
-    "Use the YubiKey configured for this file. The challenge is derived from the KDF seed.",
+  "Conectá tu YubiKey o cualquier llave de hardware con PRF (YubiKey 5 con firmware 5.4 o superior); el navegador la ofrece en el picker. Reutiliza la ceremonia WebAuthn/PRF de las passkeys: si la llave no está registrada todavía, desbloqueá con contraseña y registrala en Ajustes → Seguridad.":
+    "Connect your YubiKey or any PRF-capable hardware key (YubiKey 5 with firmware 5.4 or later); the browser offers it in the picker. It reuses the same WebAuthn/PRF ceremony as phone passkeys: if the key is not enrolled yet, unlock with the password and enroll it in Settings → Security.",
   "Desbloquear con YubiKey": "Unlock with YubiKey",
   "Passkey del teléfono": "Phone passkey",
   "El teléfono firma el challenge y devuelve una salida PRF para desenvolver la credencial del vault. Necesita Bluetooth o internet.":

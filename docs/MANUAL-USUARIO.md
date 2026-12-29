@@ -82,10 +82,11 @@ Para desbloquear necesitas:
 Si te equivocas, Vaultix indica que la contraseña o el keyfile no son correctos; la
 bóveda nunca se abre a medias.
 
-> **Passkey del teléfono:** método real (WebAuthn con extensión PRF); se registra en
-> Ajustes → Seguridad y desbloquea la bóveda sin contraseña maestra (ver «Passkeys de
-> la bóveda» en la sección Seguridad). **YubiKey** sigue siendo un método simulado:
-> forma parte de la Fase 2 y aún no desbloquea bóvedas reales.
+> **Passkey del teléfono y llaves de hardware:** métodos reales (WebAuthn con extensión
+> PRF); se registran en Ajustes → Seguridad y desbloquean la bóveda sin contraseña
+> maestra (ver «Passkeys de la bóveda» en la sección Seguridad). La pestaña **YubiKey**
+> reutiliza la misma ceremonia: conectá una YubiKey 5 (firmware 5.4 o superior) u otra
+> llave con PRF y el navegador la ofrecerá en el picker.
 
 ### Recordar la contraseña en el keychain del sistema
 

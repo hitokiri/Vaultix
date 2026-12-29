@@ -182,3 +182,43 @@ describe("LockScreen · papelera del sistema", () => {
     confirm.mockRestore();
   });
 });
+
+describe("LockScreen · YubiKey (WebAuthn/PRF)", () => {
+  it("muestra el panel WebAuthn/PRF y reutiliza la ceremonia de passkey", async () => {
+    mockTauri();
+    const onPasskeyUnlock = vi.fn().mockResolvedValue(null);
+    renderWithProviders(
+      <LockScreen
+        vaultName="coins.kdbx"
+        onUnlock={vi.fn()}
+        onRealUnlock={vi.fn().mockResolvedValue(null)}
+        onPasskeyUnlock={onPasskeyUnlock}
+      />,
+    );
+    await screen.findByText("coins.kdbx");
+
+    fireEvent.click(screen.getByRole("tab", { name: "YubiKey" }));
+    expect(screen.getByText("WebAuthn · PRF (hmac-secret)")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Desbloquear con YubiKey" }));
+    await waitFor(() => expect(onPasskeyUnlock).toHaveBeenCalledWith(RECENT[0].path));
+  });
+
+  it("avisa si no hay ceremonia de passkey disponible", async () => {
+    mockTauri();
+    renderWithProviders(
+      <LockScreen
+        vaultName="coins.kdbx"
+        onUnlock={vi.fn()}
+        onRealUnlock={vi.fn().mockResolvedValue(null)}
+      />,
+    );
+    await screen.findByText("coins.kdbx");
+
+    fireEvent.click(screen.getByRole("tab", { name: "YubiKey" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desbloquear con YubiKey" }));
+    expect(
+      await screen.findByText("El desbloqueo con passkey se habilita en una fase posterior."),
+    ).toBeInTheDocument();
+  });
+});

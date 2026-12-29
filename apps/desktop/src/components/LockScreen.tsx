@@ -212,21 +212,13 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock, onPasskeyUnlock 
     onUnlock();
   }
 
-  function handleHardwareHint(next: Exclude<UnlockMethod, "password">) {
-    setStatus(
-      next === "yubikey"
-        ? t("El desbloqueo con YubiKey se habilita en una fase posterior.")
-        : t("El desbloqueo con passkey se habilita en una fase posterior."),
-    );
-  }
-
   async function handlePasskeyUnlock() {
     if (!activeFile) {
       setStatus(t("Elegí una base KDBX primero."));
       return;
     }
     if (!onPasskeyUnlock) {
-      handleHardwareHint("passkey");
+      setStatus(t("El desbloqueo con passkey se habilita en una fase posterior."));
       return;
     }
     setBusy(true);
@@ -418,18 +410,20 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock, onPasskeyUnlock 
                 </span>
                 <div>
                   <strong>YubiKey</strong>
-                  <span>HMAC-SHA1 · Slot 2 · challenge-response</span>
+                  <span>WebAuthn · PRF (hmac-secret)</span>
                 </div>
               </div>
 
               <p className="lock-panel-copy">
-                {t("Usá la YubiKey configurada para este archivo. El challenge se deriva del seed del KDF.")}
+                {t(
+                  "Conectá tu YubiKey o cualquier llave de hardware con PRF (YubiKey 5 con firmware 5.4 o superior); el navegador la ofrece en el picker. Reutiliza la ceremonia WebAuthn/PRF de las passkeys: si la llave no está registrada todavía, desbloqueá con contraseña y registrala en Ajustes → Seguridad.",
+                )}
               </p>
 
               <button
                 type="button"
                 className="primary-button lock-submit"
-                onClick={() => handleHardwareHint("yubikey")}
+                onClick={() => void handlePasskeyUnlock()}
               >
                 <Usb size={16} aria-hidden="true" />
                 {t("Desbloquear con YubiKey")}

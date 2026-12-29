@@ -481,17 +481,20 @@ describe("Vaultix desktop (Tauri real)", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: /YubiKey/ }));
     fireEvent.click(screen.getByRole("button", { name: /Desbloquear con YubiKey/ }));
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "El desbloqueo con YubiKey se habilita en una fase posterior.",
-    );
-
-    fireEvent.click(screen.getByRole("tab", { name: /Passkey/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Usar passkey del teléfono/ }));
     await waitFor(() => expect(passkeyUnlockStart).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 0));
     emitPasskey(PASSKEY_UNLOCK_EVENT, { ok: false, error: "la ceremonia fue cancelada" });
     expect(await screen.findByRole("status")).toHaveTextContent(
       "la ceremonia fue cancelada",
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: /Passkey/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Usar passkey del teléfono/ }));
+    await waitFor(() => expect(passkeyUnlockStart).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    emitPasskey(PASSKEY_UNLOCK_EVENT, { ok: false, error: "segunda ceremonia cancelada" });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "segunda ceremonia cancelada",
     );
   });
 

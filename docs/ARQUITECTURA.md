@@ -412,8 +412,12 @@ Los tests de keychain se saltean automáticamente sin keychain del sistema (CI);
   en M3 (segundo factor WebAuthn/PRF, ver `docs/PLAN-FASE-2.md`); el trait `KeySource` queda
   listo por si se reintenta.**
 - Custom data binario / adjuntos: el crate solo expone `Value<String>` → Fase 3+.
-- Recarga automática tras cambios externos: hoy solo hay aviso.
+- ~~Recarga automática tras cambios externos: hoy solo hay aviso.~~ **Hecho (M4,
+  2026-12-29): `vault_reload` relee con la llave ya derivada (`Vault::reopen`, sin
+  KDF); pospone con aviso si hay cambios sin guardar o una edición en curso.**
 - Bloqueo por sesión del sistema: Linux, macOS y Windows (FFI crudo de CoreFoundation
   y user32/wtsapi32; el crate `zbus` queda gateado a Linux).
-- YubiKey: simulado en la UI (Fase 2). La passkey del teléfono es real (WebAuthn
-  PRF, validada end-to-end con Google Password Manager).
+- YubiKey/llaves de hardware: la pestaña de bloqueo reutiliza la ceremonia WebAuthn/PRF
+  de las passkeys del teléfono (webauthn-rs sin restricción de `authenticator_attachment`;
+  la página evalúa PRF en `create()` y `get()`). Validada end-to-end con Google Password
+  Manager; la verificación con YubiKey 5 física queda pendiente (M3).

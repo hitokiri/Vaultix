@@ -79,6 +79,10 @@ Fase 1). Los números de milestone quedan estables; no renumerar.
 - **Papel decidido (2026-12-29): segundo factor WebAuthn/PRF** — la llave de hardware desbloquea
   o confirma sin contraseña en disco, reutilizando la infraestructura PRF ya real (passkeys del
   teléfono como fallback). No es challenge-response al abrir ni solo firma.
+- **Avance software (2026-12-29):** la pestaña YubiKey del bloqueo reutiliza la ceremonia
+  WebAuthn/PRF existente (webauthn-rs sin restricción de `authenticator_attachment`; la página
+  evalúa PRF en `create()` y `get()`); copy del panel, i18n y tests actualizados. Falta la
+  verificación con YubiKey 5 física.
 
 ### M4 — Sesión y persistencia: recarga automática
 
