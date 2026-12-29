@@ -1,6 +1,6 @@
 # Plan — Fase 1: Core Rust + Tauri + KDBX reales
 
-Estado: en ejecución — M1–M4 completados; M5 en curso (queda la verificación de interop manual en la máquina del usuario).
+Estado: en ejecución — M1–M4 completados; M5 en curso (interop con KeePassXC ejecutada el 2026-12-29; queda KeePassDX en el dispositivo del usuario).
 
 ## 1. Punto de partida
 
@@ -64,7 +64,7 @@ Responsabilidades de `vaultix-core` (sin dependencia de Tauri, testeable sola):
 Portar `spikes/kdbx-roundtrip` a `crates/vaultix-core` con fixtures:
 - Abrir un `.kdbx` real, editar, guardar, reabrir.
 - Tests: round-trip de campos protegidos/custom/tags/custom data; error en contraseña incorrecta; creación de vault nuevo.
-- Criterio: `cargo test` verde en CI. Fixtures generados en runtime (temp dir); la verificación con un `.kdbx` creado por KeePassXC real queda para la matriz de interop de M5 (keepassxc-cli no disponible en el entorno de desarrollo actual).
+- Criterio: `cargo test` verde en CI. Fixtures generados en runtime (temp dir); la verificación con un `.kdbx` creado por KeePassXC real se ejecutó en la matriz de interop de M5 (2026-12-29, KeePassXC 2.8.0 vía flatpak + `keepassxc-cli`); el recurso real quedó como fixture de regresión en `crates/vaultix-core/tests/resources/interop_kdbx40.kdbx`.
 
 ### M2 — Scaffold Tauri 2 + apertura/guardado desde la UI ✅ (completado)
 - `apps/desktop/src-tauri` con comandos `vault_open/create/save/close` (+ `entries_list` de solo lectura, `recent_list` y `wifi_connect`).
@@ -77,7 +77,7 @@ Notas de cierre:
 - Extensión entregada: plantilla Wi-Fi con panel "Compartir y conectar" — QR estándar `WIFI:T:...;S:...;P:...;H:...;;` (escaneable desde el teléfono), descarga del QR en SVG, e inferencia de plantilla por campo `ssid`.
 - Comando `wifi_connect` para conectar el equipo anfitrión sin duplicar conexiones: Linux (`nmcli`, chequea perfiles `802-11-wireless` existentes), macOS (`networksetup -setairportnetwork`, chequea redes preferidas), Windows (`netsh wlan add profile` con perfil XML + `netsh wlan connect`; WPA3-SAE no soportado por netsh → error claro). Parsers y constructor XML con tests unitarios; la ruta Windows no se pudo ejecutar en el entorno de desarrollo (solo Linux).
 - La edición sobre archivos reales (favoritos, guardar/crear/borrar entradas) queda gateada con aviso hasta M4; M2 es apertura/creación/listado de solo lectura.
-- La prueba de interop con KeePassXC queda diferida a M5 (keepassxc-cli no disponible en el entorno de desarrollo), igual que en M1.
+- La prueba de interop con KeePassXC se diferió a M5 y se ejecutó el 2026-12-29 (KeePassXC 2.8.0 vía flatpak; `keepassxc-cli` disponible en el entorno de desarrollo).
 - Ajuste de dependencias: `vitest` alineado a `^5.1.2` y `@vitejs/plugin-react` a `^6.4.0` (peer de `vite@8`); instalación limpia con hoisting correcto para `@testing-library/jest-dom`.
 
 ### M3 — Keyfile y robustez de clave ✅ (completado)
@@ -88,7 +88,7 @@ Notas de cierre:
 
 ### M4 — CRUD de entradas sobre el modelo dinámico ✅ (completado)
 - `entries_*` / `entry_*`: alta, baja, edición y borrado con mapeo completo a plantillas, campos protegidos, `KPEX_PASSKEY_*` y tags.
-- Criterio: editar una entrada en Vaultix y verla correcta en KeePassXC/KeePassDX 4.2+; passkeys visibles en ambos. (Verificación manual pendiente en la matriz de interop; el crate no permite custom data binario en Fase 1, ver lecciones.)
+- Criterio: editar una entrada en Vaultix y verla correcta en KeePassXC/KeePassDX 4.2+; passkeys visibles en ambos. Verificado con KeePassXC 2.8.0 en la matriz de interop (2026-12-29); KeePassDX pendiente. El crate no permite custom data binario en Fase 1, ver lecciones.
 
 ### M5 — Migración final, empaquetado y verificación de interop (en curso)
 - [x] Eliminar el camino mock de la app real (queda solo para tests). Decisión tomada sobre las etiquetas de campos personalizados: se mantienen slugificadas como clave (`telefono-de-respaldo`) porque son identificadores estables — la etiqueta legible se regenera al leer con `humanizeKey`, y usar la etiqueta legible como clave sujetaría los identificadores a renombres y alteraría mayúsculas (p. ej. preposiciones) en cada round-trip. Usar la etiqueta legible como clave queda como mejora futura de interop en `docs/INTEROP-MATRIZ.md`.
@@ -97,7 +97,7 @@ Notas de cierre:
 - [x] AppImage verificado en Ubuntu 24.04.5 LTS: el build por defecto genera un único bundle (AppImage, 80.96 MiB); smoke test de 12s sin errores (monta vía FUSE y arranca). Compatibilidad: glibc 2.39 como baseline (24.04 → funciona en 24.04 en adelante) y dependencias de host `libwebkit2gtk-4.1-0` + `libfuse2t64` (o `--appimage-extract-and-run` si falta fuse).
 - [x] Matriz de verificación manual documentada: `docs/INTEROP-MATRIZ.md` ( Vaultix ↔ KeePassXC ↔ KeePassDX).
 - [x] Actualizar README (estado "Fase 1") y este documento con lo aprendido.
-- [x] Matriz de interop manual: **omitida por decisión** (2026-12-26) — se consideró que la verificación manual no aportaba valor al cierre de la fase. `docs/INTEROP-MATRIZ.md` queda como procedimiento opcional si en el futuro se requiere verificación contra KeePassXC/KeePassDX.
+- [x] Matriz de interop manual: **ejecutada contra KeePassXC 2.8.0 el 2026-12-29** — 12/13 escenarios ✅; escenario 5 (TOTP) con hallazgo: KeePassXC 2.8 no activa TOTP desde un `TOTP Seed` aislado (requiere `TOTP Settings`, `otp` o `TimeOtp-*`; la semilla se conserva). Bug descubierto y corregido durante la ejecución: Vaultix no podía guardar bóvedas KDBX 4.0 re-escritas por KeePassXC (ver notas de cierre). KeePassDX queda pendiente en el dispositivo del usuario. Detalle en `docs/INTEROP-MATRIZ.md` (sección Cierre). Historia: documentada el 2026-12-26, omitida por decisión y reactivada el 2026-12-29.
 - [x] Medición de bóvedas grandes en memoria (opcional, optimizar solo si hace falta): sin necesidad de optimizar para Fase 1. Test `crates/vaultix-core/tests/large_vault.rs` (release, 10 000 entradas realistas, KDF de producción Argon2id 64 MiB): creación+llenado 18 ms, guardado 243 ms (archivo 1.0 MiB comprimido), apertura 228 ms, listado completo 10 µs, edición+guardado 236 ms, reapertura+verificación 220 ms; RSS tras abrir 95 MiB actual / 125 MiB pico (incluye el buffer fijo de Argon2).
 
 Notas de cierre (trabajo de código de M5):
@@ -106,7 +106,7 @@ Notas de cierre (trabajo de código de M5):
 - `App.test.tsx` reescrito (13 tests): mockea `./lib/tauri` con fixtures RPC (`RecentFileRaw`, `RpcEntry`) y `entryUpdate` con eco de writes; cubre desbloqueo y creación reales de vault, campos personalizados humanizados, alta/edición/borrado de entradas, búsqueda, copiados con toast, plantillas y biblioteca de archivos.
 - Verificación: `npm test` 27/27, `npm run typecheck` y `npm run build` en verde.
 - Medición de bóvedas grandes: sin necesidad de optimizar (ver checkbox de M5; `large_vault.rs` corre con `cargo test --release -p vaultix-core --test large_vault -- --ignored --nocapture`).
-- Pendiente manual: ejecutar la matriz de interop con KeePassXC/KeePassDX en la máquina del usuario (`keepassxc-cli` no está disponible en el entorno de desarrollo).
+- Matriz de interop: ejecutada contra KeePassXC 2.8.0 (flatpak + `keepassxc-cli`) el 2026-12-29 con el generador de fixtures `crates/vaultix-core/tests/interop_fixture.rs` (modos create/dump/mutate). Bug descubierto y corregido: `Vault::save_as` no podía guardar bóvedas KDBX 4.0 (el crate `keepass` 0.18.9 solo escribe 4.1 y KeePassXC re-graba como 4.0); ahora ejecuta `Database::upgrade()` antes de escribir, con regresión sobre un `.kdbx` real re-guardado por KeePassXC (`tests/resources/interop_kdbx40.kdbx`, excepción en `.gitignore` para `*.kdbx`). Pendiente: KeePassDX en el dispositivo del usuario.
 
 ## 6. Riesgos y mitigaciones
 
