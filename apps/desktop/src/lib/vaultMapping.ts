@@ -72,8 +72,10 @@ export function mapRpcEntry(rpc: RpcEntry, templates: Template[] = BUILTIN_TEMPL
   const fields: Record<string, string> = {};
   const protectedKeys = new Set<string>();
 
+  const hasTotpSeed = rpc.fields.some((field) => field.key === "TOTP Seed");
   for (const field of rpc.fields) {
     const key = STANDARD_FIELD_MAP[field.key] ?? field.key;
+    if (key === "totp" && field.key === "otp" && hasTotpSeed) continue;
     if (key in fields) continue;
     fields[key] = field.value;
     if (field.protected) protectedKeys.add(key);
@@ -144,6 +146,11 @@ const REVERSE_FIELD_MAP: Record<string, string> = {
 /** Claves estándar que siempre se protegen en el archivo KDBX. */
 const ALWAYS_PROTECTED = new Set(["Password", "TOTP Seed", "KPEX_PASSKEY_PRIVATE_KEY_PEM"]);
 
+/** URI otpauth:// que KeePassXC usa para activar TOTP desde el campo `otp`. */
+function otpAuthUri(secret: string, issuer: string, account: string): string {
+  return `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account)}?secret=${encodeURIComponent(secret)}`;
+}
+
 /**
  * Convierte una entrada de la UI al payload de escritura que espera el backend.
  * Las claves estándar se escriben con su nombre KDBX (interop con KeePassXC);
@@ -164,6 +171,15 @@ export function entryToWrites(entry: VaultEntry, template: Template): EntryWrite
       value,
       protected: ALWAYS_PROTECTED.has(kdbxKey) || def?.sensitive === true,
     });
+    if (key === "totp") {
+      fields.push({
+        key: "otp",
+        value: /^otpauth:\/\//i.test(value)
+          ? value
+          : otpAuthUri(value, entry.title, entry.fields.username ?? entry.title),
+        protected: true,
+      });
+    }
   }
 
   return {

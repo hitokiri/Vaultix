@@ -216,8 +216,38 @@ describe("entryToWrites", () => {
         { key: "Password", value: "hunter2", protected: true },
         { key: "URL", value: "https://github.com", protected: false },
         { key: "TOTP Seed", value: "JBSWY3DPEE======", protected: true },
+        {
+          key: "otp",
+          value: "otpauth://totp/GitHub:hiko%40example.com?secret=JBSWY3DPEE%3D%3D%3D%3D%3D%3D",
+          protected: true,
+        },
       ],
     });
+  });
+
+  it("conserva una URI otpauth existente como valor del campo otp", () => {
+    const uri = "otpauth://totp/GitHub:hiko@example.com?secret=JBSWY3DPEHPK3PXP";
+    const writes = entryToWrites(vaultEntry({ fields: { totp: uri } }), getTemplate(BUILTIN_TEMPLATES, "login"));
+
+    expect(writes.fields).toContainEqual({ key: "otp", value: uri, protected: true });
+  });
+
+  it("al leer prioriza TOTP Seed sobre otp cuando ambos existen", () => {
+    const entry = mapRpcEntry(
+      rpcEntry({
+        fields: [field("TOTP Seed", "JBSWY3DPEHPK3PXP", true), field("otp", "otpauth://totp/legacy?secret=LEGACY", true)],
+      }),
+    );
+
+    expect(entry.fields.totp).toBe("JBSWY3DPEHPK3PXP");
+  });
+
+  it("al leer una entrada de KeePassXC con solo otp la expone como totp", () => {
+    const entry = mapRpcEntry(
+      rpcEntry({ fields: [field("otp", "otpauth://totp/GitHub:hiko@example.com?secret=JBSWY3DPEHPK3PXP", true)] }),
+    );
+
+    expect(entry.fields.totp).toBe("otpauth://totp/GitHub:hiko@example.com?secret=JBSWY3DPEHPK3PXP");
   });
 
   it("escribe username como KPEX_PASSKEY_USERNAME en plantillas passkey", () => {

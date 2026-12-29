@@ -47,6 +47,11 @@ fn create(vault_path: &Path, password: &str) {
                 ("Password", "token-interop-001", true),
                 ("URL", "https://github.com", false),
                 ("TOTP Seed", "JBSWY3DPEHPK3PXP", true),
+                (
+                    "otp",
+                    "otpauth://totp/GitHub:hiko%40example.com?secret=JBSWY3DPEHPK3PXP",
+                    true,
+                ),
                 ("Notes", "Cuenta de prueba de interop", false),
             ],
         );

@@ -30,7 +30,7 @@ Cada escenario se marca ✅ cuando el resultado observado coincide con el espera
 | 2 | Abrir en Vaultix una bóveda creada por KeePassXC | Misma lista de entradas; plantillas inferidas (login, passkey, secure-note, credit-card, wifi) | ✅ | ☐ |
 | 3 | Entrada login creada en Vaultix | En KeePassXC: `UserName`, `Password` (protegido), `URL`, `Notes`; TOTP como `TOTP Seed` | ✅ | ☐ |
 | 4 | Entrada passkey creada en Vaultix | Campos `KPEX_PASSKEY_*` presentes; KeePassDX 4.2+ la trata como passkey nativa | ✅ | ☐ |
-| 5 | TOTP en Vaultix | KeePassXC genera el código correcto a partir de `TOTP Seed` | ❌ (hallazgo, ver abajo) | ☐ |
+| 5 | TOTP en Vaultix | KeePassXC genera el código correcto a partir de `TOTP Seed` | 🔧 fix aplicado: Vaultix escribe el campo `otp` (ver abajo); falta verificación GUI de XC | ☐ |
 | 6 | Editar una entrada en KeePassXC (cambiar contraseña, agregar campo) y reabrir en Vaultix | El cambio aparece en Vaultix; los campos desconocidos se listan como campos personalizados | ✅ (nota en Cierre) | — |
 | 7 | Editar una entrada en Vaultix y reabrir en KeePassXC/KeePassDX | Título, campos, protección y etiquetas persisten; no hay corrupción del archivo | ✅ | ☐ |
 | 8 | Eliminar una entrada en Vaultix | Desaparece del archivo al reabrir en KeePassXC/KeePassDX | ✅ | ☐ |
@@ -46,8 +46,13 @@ Cada escenario se marca ✅ cuando el resultado observado coincide con el espera
   `TOTP Seed` aislado. En `src/core/Entry.cpp` (2.8.0) la lectura de TOTP requiere `TOTP Settings`
   (con `TOTP Seed` como clave), el campo `otp` (URL `otpauth://`) o los campos del plugin KeePass2
   (`TimeOtp-*`). La semilla de Vaultix se conserva y es visible (`show -s`, export XML con
-  `ProtectInMemory="True"`), pero KeePassXC no la activa como TOTP. Mejora futura: escribir además
-  el campo `otp` con una URL `otpauth://totp/…?secret=…` cuando la plantilla login tenga semilla.
+  `ProtectInMemory="True"`), pero KeePassXC no la activa como TOTP. **Fix aplicado (2026-12-29):**
+  `vaultMapping.ts` escribe además el campo protegido `otp` con la URL
+  `otpauth://totp/<issuer>:<cuenta>?secret=<semilla>` junto a `TOTP Seed` (y conserva URIs otpauth
+  existentes sin regenerarlas); al leer prioriza `TOTP Seed` y acepta entradas con solo `otp`.
+  El espejo está en `interop_fixture.rs`. Según `Entry.cpp` (2.8.0) el campo `otp` activa TOTP en
+  KeePassXC; falta la verificación runtime en la GUI de XC (marcar el ☐ del escenario 5 al
+  confirmar).
 - **Versiones KDBX (hallazgo corregido durante la ejecución):** Vaultix escribe KDBX 4.1 (política
   estricta de `ARQUITECTURA.md`); KeePassXC 2.8 re-graba como 4.0; el crate `keepass` 0.18.9 solo
   escribe 4.1. Antes del fix, Vaultix abría bóvedas 4.0 pero **fallaba al guardarlas**
