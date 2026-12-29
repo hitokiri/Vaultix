@@ -103,6 +103,11 @@ impl Vault {
 
     /// Guarda en `path` y hace que ese sea el path de la bóveda.
     pub fn save_as(&mut self, path: &Path) -> Result<(), CoreError> {
+        self.db
+            .upgrade()
+            .map_err(|err| CoreError::UnsupportedVersion {
+                version: format!("{} (objetivo {})", err.from_version, err.to_version),
+            })?;
         let mut bytes = Vec::new();
         self.db
             .save(&mut bytes, self.key.clone())

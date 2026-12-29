@@ -2,6 +2,7 @@ node_modules
 dist
 target
 *.kdbx
+!crates/vaultix-core/tests/resources/*.kdbx
 *.key
 .DS_Store
 .vite

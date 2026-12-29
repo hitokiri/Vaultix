@@ -8,6 +8,7 @@ use keepass::{
 use vaultix_core::{CoreError, KdfParams, KeySource, MasterKey, Vault};
 
 const PASSWORD: &str = "correct horse battery staple";
+const INTEROP_40_PASSWORD: &str = "interop-2026-prueba";
 const KDBX4_MAGIC: [u8; 8] = [0x03, 0xd9, 0xa2, 0x9a, 0x67, 0xfb, 0x4b, 0xb5];
 
 fn test_kdf() -> KdfParams {
@@ -185,6 +186,23 @@ fn create_save_reopen_preserves_everything() {
         DatabaseVersion::KDB4(1)
     ));
     assert_db_contents(vault.database());
+
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn save_upgrades_kdbx40_vaults_to_kdbx41() {
+    let path = temp_path("upgrade-40", "kdbx");
+    std::fs::copy("tests/resources/interop_kdbx40.kdbx", &path).unwrap();
+    let key = MasterKey::password(INTEROP_40_PASSWORD);
+
+    let mut vault = Vault::open(&path, &key).unwrap();
+    assert_eq!(vault.database().config.version, DatabaseVersion::KDB4(0));
+    vault.save().unwrap();
+
+    let reopened = Vault::open(&path, &key).unwrap();
+    assert_eq!(reopened.database().config.version, DatabaseVersion::KDB4(1));
+    assert_eq!(reopened.database().iter_all_entries().count(), 7);
 
     std::fs::remove_file(&path).ok();
 }
