@@ -342,7 +342,12 @@ sequenceDiagram
     else cambio externo
         FW->>T: emit vault-file-changed (path)
         T->>UI: listener
-        UI->>UI: toast "el archivo cambió externamente"
+        alt sin cambios sin guardar y sin edición en curso
+            UI->>UI: vault_reload (reutiliza la llave derivada)
+            UI->>UI: entriesList + toast "se recargó tras un cambio externo"
+        else dirty o editando
+            UI->>UI: toast de aviso, no recarga
+        end
     end
 ```
 

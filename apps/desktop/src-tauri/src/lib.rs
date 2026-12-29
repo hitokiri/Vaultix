@@ -68,6 +68,7 @@ pub fn run() {
             commands::vault_open,
             commands::vault_create,
             commands::vault_save,
+            commands::vault_reload,
             commands::vault_close,
             commands::vault_kdf_info,
             commands::vault_transform_kdf,

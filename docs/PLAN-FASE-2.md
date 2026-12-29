@@ -82,9 +82,12 @@ Fase 1). Los números de milestone quedan estables; no renumerar.
 
 ### M4 — Sesión y persistencia: recarga automática
 
-- [ ] Recarga automática del `.kdbx` cuando cambia externamente (hoy solo aviso): re-abrir el
+- [x] Recarga automática del `.kdbx` cuando cambia externamente (hoy solo aviso): re-abrir el
   archivo con la llave ya derivada sin volver a pedir contraseña, preservando selección y estado
-  del editor (o descartando borradores con aviso explícito).
+  del editor (o descartando borradores con aviso explícito). **Implementado (2026-12-29):
+  `Vault::reopen` relee el archivo con la llave ya derivada (sin KDF ni contraseña); comando
+  `vault_reload` con guarda de cambios sin guardar; la UI recarga y conserva la selección, y
+  pospone la recarga (con aviso) si hay cambios sin guardar o una edición en curso.**
 
 ### M5 — Release 0.2.0 y verificación en SO reales
 

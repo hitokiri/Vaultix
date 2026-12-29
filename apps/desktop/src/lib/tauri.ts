@@ -84,6 +84,10 @@ export function vaultOpen(
   });
 }
 
+export function vaultReload(): Promise<VaultInfo> {
+  return invoke<VaultInfo>("vault_reload");
+}
+
 export function vaultCreate(
   path: string,
   password: string,

@@ -25,6 +25,7 @@ import {
   vaultCreate,
   vaultKdfInfo,
   vaultOpen,
+  vaultReload,
   wifiConnect,
 } from "./lib/tauri";
 import type { RecentFileRaw, RpcEntry } from "./lib/tauri";
@@ -64,6 +65,7 @@ vi.mock("./lib/tauri", async (importOriginal) => {
     vaultCreate: vi.fn(),
     vaultKdfInfo: vi.fn(),
     vaultOpen: vi.fn(),
+    vaultReload: vi.fn(),
     wifiConnect: vi.fn(),
   };
 });
@@ -144,6 +146,16 @@ const NOTE_RPC: RpcEntry = {
 };
 
 const ENTRIES: RpcEntry[] = [GITHUB_RPC, VISA_RPC, NOTE_RPC];
+
+const EXTERNAL_RPC: RpcEntry = {
+  id: "entry-externa",
+  title: "Entrada externa",
+  tags: [],
+  favorite: false,
+  templateId: "login",
+  updatedAt: "2026-12-28T10:00:00.000Z",
+  fields: [{ key: "UserName", value: "externa@example.com", protected: false }],
+};
 
 const VAULT_INFO = {
   name: "Personal",
@@ -480,6 +492,38 @@ describe("Vaultix desktop (Tauri real)", () => {
     emitPasskey(PASSKEY_UNLOCK_EVENT, { ok: false, error: "la ceremonia fue cancelada" });
     expect(await screen.findByRole("status")).toHaveTextContent(
       "la ceremonia fue cancelada",
+    );
+  });
+
+  it("recarga la bóveda ante un cambio externo", async () => {
+    await unlockVault();
+    vi.mocked(vaultReload).mockResolvedValue(VAULT_INFO);
+    vi.mocked(entriesList).mockResolvedValue([GITHUB_RPC, EXTERNAL_RPC, VISA_RPC, NOTE_RPC]);
+    emitPasskey("vault-file-changed", { path: VAULT_INFO.path });
+    expect(await screen.findByText("Entrada externa")).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "La bóveda se recargó tras un cambio externo.",
+    );
+  });
+
+  it("avisa sin recargar si el backend tiene cambios sin guardar", async () => {
+    await unlockVault();
+    vi.mocked(vaultReload).mockRejectedValue(
+      new Error("hay cambios sin guardar en la bóveda; guardá antes de recargar"),
+    );
+    emitPasskey("vault-file-changed", { path: VAULT_INFO.path });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "hay cambios sin guardar en la bóveda; guardá antes de recargar",
+    );
+  });
+
+  it("no recarga mientras hay una edición en curso", async () => {
+    await unlockVault();
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    emitPasskey("vault-file-changed", { path: VAULT_INFO.path });
+    expect(vaultReload).not.toHaveBeenCalled();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "El archivo cambió externamente, pero hay una edición en curso; terminá para recargar.",
     );
   });
 

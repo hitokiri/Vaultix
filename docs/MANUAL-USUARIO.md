@@ -390,7 +390,7 @@ Los parámetros de Argon2id quedan fijados en el archivo al crearlo. Desde
 **Ajustes → General → Re-derivar llave…** puedes endurecer o aligerar el KDF
 (iteraciones, MiB de memoria, paralelismo) sin cambiar tu contraseña:
 
-1. Vaultix pausa el aviso de cambios externos.
+1. Vaultix pausa la detección de cambios externos (y la recarga automática).
 2. Crea una copia timestamped (`.kdbx.bak-<fecha>`) junto al archivo.
 3. Re-cifra la bóveda con los nuevos parámetros y la guarda.
 4. Si algo falla, restaura y te informa.
@@ -446,8 +446,14 @@ Notas:
 ### Cambios externos del archivo
 
 Si otro programa (o tú desde KeePassXC) modifica el `.kdbx` abierto, Vaultix lo
-detecta en ~2 segundos y muestra un aviso. La recarga automática del archivo aún no
-existe: cierra y vuelve a abrir la bóveda para ver los cambios externos.
+detecta en ~2 segundos y **recarga el archivo automáticamente**, reutilizando la
+llave ya derivada (no vuelve a pedir la contraseña). La selección se conserva y
+las entradas se actualizan en pantalla.
+
+Si hay cambios sin guardar en la bóveda o una edición en curso, en cambio, Vaultix
+avisa y no recarga: tus cambios ganan y la versión externa se sobrescribe al
+guardar. Para conservar la versión externa, cierra y vuelve a abrir la bóveda sin
+guardar.
 
 ### Qué guarda Vaultix y dónde
 
@@ -477,7 +483,7 @@ instalación; en Linux reutiliza el AppImage).
 | La bóveda no abre tras moverla | Usa «Examinar…» para señalar la nueva ruta, o el archivo reciente si sigue en la lista. |
 | El archivo parece dañado | Restaura la copia más reciente de tu directorio de backups (§8) o la copia timestamped creada por la re-derivación de KDF (§9). |
 | «Recordar contraseña» no funciona | El keychain del sistema debe estar disponible (en Linux: sesión con Secret Service activo; en entornos sin keychain la casilla se deshabilita sola). |
-| El aviso de cambios externos aparece sin razón | Ocurre si otro proceso toca el archivo; los guardados de Vaultix no lo disparan. Reabre la bóveda para recargar. |
+| El aviso de cambios externos aparece sin razón | Ocurre si otro proceso toca el archivo; los guardados de Vaultix no lo disparan. Vaultix recarga solo; el aviso en lugar de recarga indica cambios sin guardar o una edición en curso. |
 | La conexión Wi-Fi falla | Verifica que `nmcli` (Linux), `networksetup` (macOS) o `netsh` (Windows) estén disponibles y que la entrada tenga el SSID y la contraseña correctos. |
 
 ---

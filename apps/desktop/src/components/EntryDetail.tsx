@@ -21,6 +21,7 @@ interface EntryDetailProps {
   onDelete: (id: string) => void;
   onToggleFavorite: (id: string) => void;
   onConnectWifi?: (entry: VaultEntry) => Promise<string | null>;
+  onEditingChange?: (editing: boolean) => void;
   hideTotp?: boolean;
   hideNotes?: boolean;
   strengthColor?: boolean;
@@ -37,6 +38,7 @@ export function EntryDetail({
   onDelete,
   onToggleFavorite,
   onConnectWifi,
+  onEditingChange,
   hideTotp = false,
   hideNotes = false,
   strengthColor = false,
@@ -49,6 +51,10 @@ export function EntryDetail({
     setEditing(false);
     setRevealed(new Set());
   }, [entry.id]);
+
+  useEffect(() => {
+    onEditingChange?.(editing);
+  }, [editing, onEditingChange]);
 
   function toggleReveal(key: string) {
     setRevealed((current) => {

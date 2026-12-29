@@ -247,6 +247,20 @@ pub async fn vault_save(app: AppHandle, state: State<'_, AppState>) -> CommandRe
 }
 
 #[tauri::command]
+pub async fn vault_reload(state: State<'_, AppState>) -> CommandResult<VaultInfo> {
+    let mut session = lock_session(&state)?;
+    let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
+    if session.vault.is_dirty() {
+        return Err("hay cambios sin guardar en la bóveda; guardá antes de recargar".to_string());
+    }
+    let vault = session.vault.reopen().map_err(|error| error.to_string())?;
+    let info = vault_info(&vault);
+    session.vault = vault;
+    state.watcher.note_saved();
+    Ok(info)
+}
+
+#[tauri::command]
 pub async fn vault_close(state: State<'_, AppState>) -> CommandResult<()> {
     let mut session = lock_session(&state)?;
     *session = None;

@@ -374,7 +374,7 @@ The Argon2id parameters are fixed in the file when it is created. From
 **Settings → General → Re-derive key…** you can harden or lighten the KDF (iterations,
 MiB of memory, parallelism) without changing your password:
 
-1. Vaultix pauses the external-change watcher.
+1. Vaultix pauses external-change detection (and the automatic reload).
 2. It creates a timestamped copy (`.kdbx.bak-<date>`) next to the file.
 3. It re-encrypts the vault with the new parameters and saves it.
 4. If anything fails, it restores and informs you.
@@ -429,8 +429,13 @@ Notes:
 ### External file changes
 
 If another program (or you, from KeePassXC) modifies the open `.kdbx`, Vaultix
-detects it within ~2 seconds and shows a notice. Automatic reloading of the file does
-not exist yet: close and reopen the vault to see external changes.
+detects it within ~2 seconds and **reloads the file automatically**, reusing the
+already-derived key (no password prompt). Your selection is preserved and the
+entries update on screen.
+
+If the vault has unsaved changes or an edit is in progress, Vaultix warns instead
+of reloading: your changes win and the external version is overwritten when you
+save. To keep the external version, close and reopen the vault without saving.
 
 ### What Vaultix stores and where
 
@@ -460,7 +465,7 @@ it reuses the AppImage).
 | Vault won't open after moving it | Use "Browse…" to point at the new path, or the recent file if it is still listed. |
 | File looks corrupted | Restore the newest copy from your backup directory (§8) or the timestamped copy created by KDF re-derivation (§9). |
 | "Remember password" doesn't work | The system keychain must be available (on Linux: a session with an active Secret Service; in environments without a keychain the checkbox disables itself). |
-| External-change notice appears for no reason | It fires when another process touches the file; Vaultix's own saves never trigger it. Reopen the vault to reload. |
+| External-change notice appears for no reason | It fires when another process touches the file; Vaultix's own saves never trigger it. Vaultix reloads by itself; a notice instead of a reload means unsaved changes or an edit in progress. |
 | Wi-Fi connection fails | Check that `nmcli` (Linux), `networksetup` (macOS) or `netsh` (Windows) is available and that the entry has the correct SSID and password. |
 
 ---

@@ -74,6 +74,32 @@ impl Vault {
         })
     }
 
+    /// Reabre el archivo desde disco reutilizando la llave ya derivada (sin
+    /// volver a pedir contraseña ni a correr el KDF); lo usa la recarga
+    /// automática ante cambios externos.
+    pub fn reopen(&self) -> Result<Self, CoreError> {
+        let bytes = std::fs::read(&self.path).map_err(|e| CoreError::Io {
+            path: self.path.clone(),
+            source: e,
+        })?;
+
+        let db = Database::parse(&bytes, self.key.clone())
+            .map_err(|e| CoreError::from_open_error(e, &self.path))?;
+
+        if !matches!(db.config.version, DatabaseVersion::KDB4(_)) {
+            return Err(CoreError::UnsupportedVersion {
+                version: format!("{:?}", db.config.version),
+            });
+        }
+
+        Ok(Self {
+            path: self.path.clone(),
+            db,
+            key: self.key.clone(),
+            dirty: false,
+        })
+    }
+
     /// Crea una bóveda KDBX 4.1 nueva. No escribe en disco hasta `save`.
     pub fn create(
         path: &Path,

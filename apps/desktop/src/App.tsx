@@ -29,6 +29,7 @@ import {
   vaultClose,
   vaultCreate,
   vaultOpen,
+  vaultReload,
   wifiConnect,
 } from "./lib/tauri";
 import type { PasskeyDiagnoseDone, PasskeyDone, PasskeyInfo, RpcEntry } from "./lib/tauri";
@@ -83,6 +84,7 @@ export default function App() {
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [entryEditing, setEntryEditing] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
   const [locked, setLocked] = useState(true);
   const [trayAvailable, setTrayAvailable] = useState(false);
@@ -333,8 +335,33 @@ export default function App() {
   }, [locked, settings.minimizeOnClose]);
 
   useVaultFileChange(!locked, () => {
-    showToast(t("El archivo de la bóveda cambió externamente."), "info");
+    void handleVaultFileChanged();
   });
+
+  async function handleVaultFileChanged() {
+    if (entryEditing) {
+      showToast(
+        t("El archivo cambió externamente, pero hay una edición en curso; terminá para recargar."),
+        "info",
+      );
+      return;
+    }
+    try {
+      const info = await vaultReload();
+      const entries = await entriesList();
+      setVault({
+        name: info.name,
+        entries: mapRpcEntries(entries),
+        templates: [...BUILTIN_TEMPLATES, ...customTemplates],
+      });
+      setSelectedId((current) =>
+        entries.some((entry) => entry.id === current) ? current : entries[0]?.id ?? null,
+      );
+      showToast(t("La bóveda se recargó tras un cambio externo."), "info");
+    } catch (error) {
+      showToast(errorMessage(error), "info");
+    }
+  }
 
   function handleIdleLockChange(minutes: number) {
     setIdleLockMinutes(minutes);
@@ -986,6 +1013,7 @@ export default function App() {
                 onDelete={handleDeleteEntry}
                 onToggleFavorite={handleToggleFavorite}
                 onConnectWifi={handleConnectWifi}
+                onEditingChange={setEntryEditing}
               />
             ) : (
               <div className="empty-detail">
