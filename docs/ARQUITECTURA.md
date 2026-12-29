@@ -398,8 +398,14 @@ Los tests de keychain se saltean automáticamente sin keychain del sistema (CI);
 
 ## 10. Deuda conocida y fases posteriores
 
-- `LocalChallenge` del crate `keepass` incompatible con KeePassXC → adaptador propio
-  o parche en Fase 2 (el trait `KeySource` ya está listo).
+- ~~`LocalChallenge` del crate `keepass` incompatible con KeePassXC → adaptador propio o parche
+  en Fase 2 (el trait `KeySource` ya está listo).~~ **Resuelto por investigación (2026-12-29):
+  KeePassXC 2.8 solo ejecuta challenge-response en KDBX3 (`Kdbx3Reader.cpp:56` y
+  `Kdbx3Writer.cpp:49` llaman a `Database::challengeMasterSeed`; `Kdbx4Reader.cpp` y
+  `Kdbx4Writer.cpp` no lo hacen), y Vaultix escribe KDBX 4.1 exclusivo, así que no existe
+  contraparte en KeePassXC con la que un adaptador pudiera ser compatible. La YubiKey se atiende
+  en M3 (segundo factor WebAuthn/PRF, ver `docs/PLAN-FASE-2.md`); el trait `KeySource` queda
+  listo por si se reintenta.**
 - Custom data binario / adjuntos: el crate solo expone `Value<String>` → Fase 3+.
 - Recarga automática tras cambios externos: hoy solo hay aviso.
 - Bloqueo por sesión del sistema: Linux, macOS y Windows (FFI crudo de CoreFoundation

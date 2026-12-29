@@ -58,8 +58,11 @@ Fase 1). Los números de milestone quedan estables; no renumerar.
   bóveda (`lib/keyfileFormats.ts`, localStorage `vaultix.keyfileFormats`); raw y hex
   explícitos siguen disponibles. El aviso de KeePassXC es inherente al keyfile hex y se
   documenta en los manuales (recomendación: keyfile binario).**
-- [ ] Adaptador propio para `LocalChallenge` del crate `keepass` (compatibilidad KeePassXC),
-  usando el trait `KeySource` ya existente.
+- [x] Adaptador propio para `LocalChallenge` del crate `keepass` (compatibilidad KeePassXC),
+  usando el trait `KeySource` ya existente. **Cerrado sin código (investigación 2026-12-29):
+  KeePassXC 2.8 solo hace challenge-response en KDBX3 (sin `challengeMasterSeed` en
+  `Kdbx4Reader/Writer.cpp`) y Vaultix es KDBX 4.1 exclusivo → no hay objetivo de interop; la
+  YubiKey se atiende en M3 vía WebAuthn/PRF.**
 - [ ] SSH agent v2: claves RSA/ECDSA y claves ed25519 con passphrase (prompt en la UI).
 
 ### M3 — Llaves de hardware: YubiKey real
