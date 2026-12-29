@@ -49,8 +49,11 @@ Fase 1). Los números de milestone quedan estables; no renumerar.
 
 ### M2 — Cierre de interoperabilidad (parity KeePassXC)
 
-- [ ] Campo `otp` (`otpauth://totp/…?secret=…`) escrito en ambos sentidos además de `TOTP Seed`,
+- [x] Campo `otp` (`otpauth://totp/…?secret=…`) escrito en ambos sentidos además de `TOTP Seed`,
   para que KeePassXC active TOTP automáticamente (hallazgo §3.12 de la BITACORA).
+  **Implementado (2026-12-29): `vaultMapping.ts` escribe el campo protegido `otp` junto a
+  `TOTP Seed`, conserva URIs otpauth existentes y acepta entradas con solo `otp`; espejo en
+  `interop_fixture.rs`. Pendiente la verificación GUI con KeePassXC (escenario 5).**
 - [x] Keyfile en formato raw/binario en vez de hex (elimina el aviso «old key file format» de
   KeePassXC), manteniendo lectura del formato hex actual. **Implementado (2026-12-29):
   `MasterKey::from_auto_keyfile` detecta el formato (hex válido → decodifica; si no → bytes
@@ -63,7 +66,10 @@ Fase 1). Los números de milestone quedan estables; no renumerar.
   KeePassXC 2.8 solo hace challenge-response en KDBX3 (sin `challengeMasterSeed` en
   `Kdbx4Reader/Writer.cpp`) y Vaultix es KDBX 4.1 exclusivo → no hay objetivo de interop; la
   YubiKey se atiende en M3 vía WebAuthn/PRF.**
-- [ ] SSH agent v2: claves RSA/ECDSA y claves ed25519 con passphrase (prompt en la UI).
+- [x] SSH agent v2: claves RSA/ECDSA y claves ed25519 con passphrase (prompt en la UI).
+  **Implementado (2026-12-29): `ssh_agent.rs` v2 usa el crate `ssh-key` (ed25519, RSA y ECDSA;
+  descifrado con passphrase vía `ssh_agent_start`); Ajustes trae un campo de passphrase
+  opcional al iniciar el agente; `ring` eliminado como dependencia directa.**
 
 ### M3 — Llaves de hardware: YubiKey real
 

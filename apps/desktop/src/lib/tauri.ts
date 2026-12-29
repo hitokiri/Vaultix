@@ -174,8 +174,8 @@ export interface AgentStatus {
   socket: string;
 }
 
-export function sshAgentStart(): Promise<AgentStatus> {
-  return invoke("ssh_agent_start");
+export function sshAgentStart(passphrase?: string | null): Promise<AgentStatus> {
+  return invoke("ssh_agent_start", { passphrase: passphrase ?? null });
 }
 
 export function sshAgentStop(): Promise<void> {

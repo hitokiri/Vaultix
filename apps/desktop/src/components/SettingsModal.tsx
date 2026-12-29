@@ -96,6 +96,7 @@ export function SettingsModal({
   const [recording, setRecording] = useState<ShortcutId | null>(null);
   const [agentStatus, setAgentStatus] = useState<AgentStatus | null>(null);
   const [agentBusy, setAgentBusy] = useState(false);
+  const [agentPassphrase, setAgentPassphrase] = useState("");
 
   useEffect(() => {
     sshAgentStatus()
@@ -109,7 +110,8 @@ export function SettingsModal({
       if (agentStatus?.running) {
         await sshAgentStop();
       } else {
-        await sshAgentStart();
+        await sshAgentStart(agentPassphrase.trim() ? agentPassphrase : null);
+        setAgentPassphrase("");
       }
       setAgentStatus(await sshAgentStatus());
     } catch {
@@ -658,12 +660,26 @@ export function SettingsModal({
                 </p>
                 <p className="modal-hint">
                   {t(
-                    "Expone las claves SSH ed25519 de la bóveda abierta en un socket local; apunta SSH_AUTH_SOCK a la ruta mostrada. Solo Linux y macOS.",
+                    "Expone las claves SSH (ed25519, RSA y ECDSA) de la bóveda abierta en un socket local; apunta SSH_AUTH_SOCK a la ruta mostrada. Solo Linux y macOS.",
                   )}
                 </p>
                 {agentStatus?.socket ? (
                   <p className="modal-hint ssh-agent-socket">{agentStatus.socket}</p>
                 ) : null}
+                {agentStatus?.running ? null : (
+                  <label className="edit-field ssh-agent-passphrase">
+                    <span className="edit-label">
+                      {t("Passphrase de las claves SSH (opcional)")}
+                    </span>
+                    <input
+                      className="text-input"
+                      type="password"
+                      value={agentPassphrase}
+                      onChange={(event) => setAgentPassphrase(event.target.value)}
+                      autoComplete="off"
+                    />
+                  </label>
+                )}
                 <button
                   type="button"
                   className="ghost-button"

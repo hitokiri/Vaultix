@@ -434,6 +434,10 @@ a {
   margin: 12px 0;
 }
 
+.ssh-agent-passphrase {
+  width: 100%;
+}
+
 .passkey-list {
   list-style: none;
   margin: 0;

@@ -1,9 +1,7 @@
-//! Agente SSH local (equivalente funcional a KeeAgent, v1): sirve por un socket
-//! unix las claves SSH ed25519 de la bóveda abierta. El usuario apunta
-//! `SSH_AUTH_SOCK` a la ruta devuelta por `ssh_agent_start`.
-//!
-//! v1: solo ed25519 en formato OpenSSH sin cifrar (PEM); el resto de tipos
-//! de clave y las claves con passphrase responden error claro.
+//! Agente SSH local (equivalente funcional a KeeAgent, v2): sirve por un
+//! socket unix las claves SSH (ed25519, RSA, ECDSA) de la bóveda abierta,
+//! incluidas las cifradas con passphrase indicada al arrancar el agente. El
+//! usuario apunta `SSH_AUTH_SOCK` a la ruta devuelta por `ssh_agent_start`.
 
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -12,9 +10,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use ring::signature::Ed25519KeyPair;
-#[cfg(test)]
-use ring::signature::{ED25519, UnparsedPublicKey};
+use signature::Signer as _;
+use ssh_key::{Cipher, PrivateKey};
 use tauri::{AppHandle, Manager};
 
 use crate::state::AppState;
@@ -27,21 +24,17 @@ const RESPONSE_SIGN: u8 = 2;
 const RESPONSE_FAILURE: u8 = 5;
 const RESPONSE_VERSION_2: u8 = 2;
 
-const KEY_TYPE: &str = "ssh-ed25519";
-const OPENSSH_MAGIC: &[u8] = b"openssh-key-v1\0";
-const PEM_HEADER: &str = "-----BEGIN OPENSSH PRIVATE KEY-----";
-const PEM_FOOTER: &str = "-----END OPENSSH PRIVATE KEY-----";
 const TEMPLATE_SSH: &str = "ssh-key";
 const FIELD_PRIVATE_KEY: &str = "privateKey";
 const FIELD_TEMPLATE: &str = "vaultix.template";
 const FIELD_TITLE: &str = "Title";
 
-/// Clave ed25519 lista para firmar: blob de identidad + semilla privada.
+/// Clave SSH lista para firmar: blob de identidad + clave privada parseada.
 #[derive(Clone)]
 pub struct SshKey {
     pub blob: Vec<u8>,
     pub comment: String,
-    pub seed: Vec<u8>,
+    pub private: PrivateKey,
 }
 
 /// Suministro de claves para responder peticiones del agente.
@@ -63,7 +56,12 @@ pub fn socket_path(config_dir: &Path) -> PathBuf {
 }
 
 /// Arranca el listener en un hilo y devuelve el manejador para detenerlo.
-pub fn spawn(app: &AppHandle, config_dir: PathBuf) -> std::io::Result<AgentHandle> {
+/// `passphrase` descifra las claves cifradas de la bóveda.
+pub fn spawn(
+    app: &AppHandle,
+    config_dir: PathBuf,
+    passphrase: Option<String>,
+) -> std::io::Result<AgentHandle> {
     let path = socket_path(&config_dir);
     if path.exists() {
         let _ = std::fs::remove_file(&path);
@@ -72,7 +70,7 @@ pub fn spawn(app: &AppHandle, config_dir: PathBuf) -> std::io::Result<AgentHandl
     let stop = Arc::new(AtomicBool::new(false));
     let provider: KeyProvider = {
         let app = app.clone();
-        Arc::new(move || session_keys(&app))
+        Arc::new(move || session_keys(&app, passphrase.as_deref()))
     };
     std::thread::Builder::new()
         .name("ssh-agent".to_string())
@@ -141,18 +139,25 @@ fn sign_response(provider: &KeyProvider, blob: &[u8], data: &[u8]) -> Vec<u8> {
     let Some(key) = key else {
         return vec![RESPONSE_FAILURE];
     };
-    let Ok(pair) = Ed25519KeyPair::from_seed_unchecked(&key.seed) else {
+    let Ok(algorithm) = blob_algorithm(blob) else {
         return vec![RESPONSE_FAILURE];
     };
-    let signature = pair.sign(data);
+    let Ok(signature) = key.private.try_sign(data) else {
+        return vec![RESPONSE_FAILURE];
+    };
     let mut body = vec![RESPONSE_SIGN];
-    push_string(&mut body, KEY_TYPE.as_bytes());
-    push_string(&mut body, signature.as_ref());
+    push_string(&mut body, &algorithm);
+    push_string(&mut body, signature.as_bytes());
     body
 }
 
-/// Claves ed25519 de la bóveda abierta (vacías si no hay sesión).
-fn session_keys(app: &AppHandle) -> Vec<SshKey> {
+/// Primer campo del blob de identidad: el nombre del algoritmo en el cable.
+fn blob_algorithm(blob: &[u8]) -> Result<Vec<u8>, String> {
+    Reader::new(blob).string().map(<[u8]>::to_vec)
+}
+
+/// Claves SSH de la bóveda abierta (vacías si no hay sesión).
+fn session_keys(app: &AppHandle, passphrase: Option<&str>) -> Vec<SshKey> {
     let state = app.state::<AppState>();
     let Ok(session) = state.session.lock() else {
         return Vec::new();
@@ -164,11 +169,11 @@ fn session_keys(app: &AppHandle) -> Vec<SshKey> {
         .vault
         .database()
         .iter_all_entries()
-        .filter_map(|entry| entry_key(&entry))
+        .filter_map(|entry| entry_key(&entry, passphrase))
         .collect()
 }
 
-fn entry_key(entry: &keepass::db::Entry) -> Option<SshKey> {
+fn entry_key(entry: &keepass::db::Entry, passphrase: Option<&str>) -> Option<SshKey> {
     let template = entry.fields.get(FIELD_TEMPLATE)?.get().clone();
     if template != TEMPLATE_SSH {
         return None;
@@ -179,98 +184,28 @@ fn entry_key(entry: &keepass::db::Entry) -> Option<SshKey> {
         .get(FIELD_TITLE)
         .map(|value| value.get().clone())
         .unwrap_or_default();
-    let parsed = parse_openssh_ed25519(&private).ok()?;
-    let mut blob = Vec::new();
-    push_string(&mut blob, KEY_TYPE.as_bytes());
-    push_string(&mut blob, &parsed.public);
+    let parsed = parse_private_key(&private, passphrase).ok()?;
+    let blob = parsed.public_key().to_bytes().ok()?;
     Some(SshKey {
         blob,
         comment: title,
-        seed: parsed.seed,
+        private: parsed,
     })
 }
 
-#[derive(Debug)]
-pub struct ParsedKey {
-    pub public: Vec<u8>,
-    pub seed: Vec<u8>,
-}
-
-/// Parsea una clave privada OpenSSH (`openssh-key-v1`) sin cifrar de ed25519,
-/// en formato PEM.
-pub fn parse_openssh_ed25519(text: &str) -> Result<ParsedKey, String> {
-    let text = text.trim();
-    let bytes: Vec<u8> = if text.starts_with(PEM_HEADER) {
-        let start = text
-            .find(PEM_HEADER)
-            .map(|at| at + PEM_HEADER.len())
-            .ok_or("PEM OpenSSH incompleto")?;
-        let end = text.find(PEM_FOOTER).ok_or("PEM OpenSSH incompleto")?;
-        let body: String = text[start..end]
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
-        base64_decode(&body)?
-    } else {
-        return Err(
-            "pega la clave privada en formato PEM OpenSSH (-----BEGIN OPENSSH PRIVATE KEY-----)"
-                .to_string(),
-        );
-    };
-
-    let mut reader = Reader::new(&bytes);
-    let magic = reader.take(OPENSSH_MAGIC.len())?;
-    if magic != OPENSSH_MAGIC {
-        return Err("no es una clave privada OpenSSH".to_string());
+/// Parsea una clave privada OpenSSH en PEM (ed25519, RSA, ECDSA); si está
+/// cifrada la descifra con la passphrase indicada.
+pub fn parse_private_key(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, String> {
+    let key = PrivateKey::from_openssh(text).map_err(|error| error.to_string())?;
+    match key.cipher() {
+        Cipher::None => Ok(key),
+        _ => {
+            let passphrase = passphrase
+                .ok_or("la clave está cifrada con passphrase; indícala al arrancar el agente")?;
+            key.decrypt(passphrase)
+                .map_err(|_| "passphrase incorrecta o clave corrupta".to_string())
+        }
     }
-    let cipher = reader.string()?.to_vec();
-    if cipher != b"none" {
-        return Err(
-            "la clave está cifrada con passphrase; el agente solo admite claves sin cifrar"
-                .to_string(),
-        );
-    }
-    let kdf = reader.string()?.to_vec();
-    if kdf != b"none" {
-        return Err("el agente solo admite claves con kdf none".to_string());
-    }
-    let _kdf_options = reader.string()?;
-    let key_count = reader.u32()?;
-    if key_count != 1 {
-        return Err("el agente solo admite una clave por archivo".to_string());
-    }
-    let public_blob = reader.string()?.to_vec();
-    let mut public_reader = Reader::new(&public_blob);
-    let public_type = public_reader.string()?.to_vec();
-    if public_type != KEY_TYPE.as_bytes() {
-        return Err(format!(
-            "el agente solo admite {KEY_TYPE}; la clave es {}",
-            String::from_utf8_lossy(&public_type)
-        ));
-    }
-    let public = public_reader.string()?.to_vec();
-
-    let check_one = reader.u32()?;
-    let check_two = reader.u32()?;
-    if check_one != check_two {
-        return Err("sección privada corrupta".to_string());
-    }
-    let key_type = reader.string()?.to_vec();
-    if key_type != KEY_TYPE.as_bytes() {
-        return Err("la sección privada no es ed25519".to_string());
-    }
-    let _public = reader.string()?;
-    let private = reader.string()?.to_vec();
-    if private.len() != 64 {
-        return Err("sección privada ed25519 de tamaño inesperado".to_string());
-    }
-    if private[32..] != public[..] {
-        return Err("la clave pública no corresponde a la privada".to_string());
-    }
-    Ok(ParsedKey {
-        public,
-        seed: private[..32].to_vec(),
-    })
 }
 
 struct Reader<'a> {
@@ -334,157 +269,104 @@ fn push_string(out: &mut Vec<u8>, value: &[u8]) {
     out.extend_from_slice(value);
 }
 
-const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-fn base64_decode(input: &str) -> Result<Vec<u8>, String> {
-    let mut table = [255u8; 256];
-    for (index, character) in BASE64.iter().enumerate() {
-        table[*character as usize] = index as u8;
-    }
-    let mut out = Vec::new();
-    let mut accumulator = 0u32;
-    let mut bits = 0u32;
-    for character in input.bytes() {
-        if character == b'=' {
-            break;
-        }
-        let value = table[character as usize];
-        if value == 255 {
-            return Err("base64 inválido".to_string());
-        }
-        accumulator = (accumulator << 6) | value as u32;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((accumulator >> bits) as u8);
-        }
-    }
-    Ok(out)
-}
-
-/// Verifica una firma ed25519 (la usan los tests de protocolo).
-#[cfg(test)]
-pub fn verify_ed25519(public: &[u8], message: &[u8], signature: &[u8]) -> bool {
-    UnparsedPublicKey::new(&ED25519, public)
-        .verify(message, signature)
-        .is_ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ring::signature::KeyPair as _;
+    use ssh_key::{Algorithm, EcdsaCurve, HashAlg, LineEnding, PrivateKey};
     use std::os::unix::net::UnixStream as StdStream;
 
-    /// Clave de fixture: archivo OpenSSH (bytes), SshKey y pública.
-    fn fixture() -> (Vec<u8>, SshKey, Vec<u8>) {
-        let mut seed = [0u8; 32];
-        for (index, byte) in seed.iter_mut().enumerate() {
-            *byte = (index * 7 + 3) as u8;
-        }
-        let pair = Ed25519KeyPair::from_seed_unchecked(&seed).expect("semilla válida");
-        let public = pair.public_key().as_ref().to_vec();
+    struct SystemRng;
 
-        let mut file = Vec::new();
-        file.extend_from_slice(OPENSSH_MAGIC);
-        push_string(&mut file, b"none");
-        push_string(&mut file, b"none");
-        push_string(&mut file, b"");
-        push_u32(&mut file, 1);
-        let mut public_blob = Vec::new();
-        push_string(&mut public_blob, KEY_TYPE.as_bytes());
-        push_string(&mut public_blob, &public);
-        push_string(&mut file, &public_blob);
-        let mut section = Vec::new();
-        push_u32(&mut section, 0x1234_5678);
-        push_u32(&mut section, 0x1234_5678);
-        push_string(&mut section, KEY_TYPE.as_bytes());
-        push_string(&mut section, &public);
-        let mut private = seed.to_vec();
-        private.extend_from_slice(&public);
-        push_string(&mut section, &private);
-        push_string(&mut section, b"fixture");
-        while section.len() % 8 != 0 {
-            section.push(section.len() as u8);
-        }
-        file.extend_from_slice(&section);
+    impl ssh_key::rand_core::TryRng for SystemRng {
+        type Error = std::convert::Infallible;
 
-        let mut blob = Vec::new();
-        push_string(&mut blob, KEY_TYPE.as_bytes());
-        push_string(&mut blob, &public);
-        (
-            file,
-            SshKey {
-                blob,
-                comment: "fixture".to_string(),
-                seed: seed.to_vec(),
+        fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+            let mut bytes = [0u8; 4];
+            getrandom::getrandom(&mut bytes).expect("entropía del sistema");
+            Ok(u32::from_be_bytes(bytes))
+        }
+
+        fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+            let mut bytes = [0u8; 8];
+            getrandom::getrandom(&mut bytes).expect("entropía del sistema");
+            Ok(u64::from_be_bytes(bytes))
+        }
+
+        fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
+            getrandom::getrandom(dst).expect("entropía del sistema");
+            Ok(())
+        }
+    }
+
+    impl ssh_key::rand_core::TryCryptoRng for SystemRng {}
+
+    fn generated(algorithm: Algorithm) -> PrivateKey {
+        PrivateKey::random(&mut SystemRng, algorithm).expect("keygen")
+    }
+
+    fn to_ssh_key(private: PrivateKey, comment: &str) -> SshKey {
+        let blob = private.public_key().to_bytes().expect("blob");
+        SshKey {
+            blob,
+            comment: comment.to_string(),
+            private,
+        }
+    }
+
+    fn to_pem(private: &PrivateKey) -> String {
+        private.to_openssh(LineEnding::LF).expect("PEM").to_string()
+    }
+
+    #[test]
+    fn parsea_ed25519_rsa_y_ecdsa_sin_passphrase() {
+        for algorithm in [
+            Algorithm::Ed25519,
+            Algorithm::Rsa { hash: None },
+            Algorithm::Ecdsa {
+                curve: EcdsaCurve::NistP256,
             },
-            public,
-        )
-    }
-
-    fn base64_encode(input: &[u8]) -> String {
-        let mut out = String::new();
-        for chunk in input.chunks(3) {
-            let mut buffer = [0u8; 3];
-            buffer[..chunk.len()].copy_from_slice(chunk);
-            let value = u32::from_be_bytes([0, buffer[0], buffer[1], buffer[2]]);
-            for index in 0..4 {
-                let shift = 18 - index * 6;
-                let character = BASE64[(value >> shift & 0x3F) as usize] as char;
-                out.push(character);
-            }
+        ] {
+            let private = generated(algorithm);
+            let parsed = parse_private_key(&to_pem(&private), None).expect("parseo");
+            assert_eq!(
+                parsed.public_key().to_bytes().expect("blob"),
+                private.public_key().to_bytes().expect("blob")
+            );
         }
-        let padding = (3 - input.len() % 3) % 3;
-        out.truncate(out.len() - padding);
-        for _ in 0..padding {
-            out.push('=');
-        }
-        out
-    }
-
-    fn to_pem(file: &[u8]) -> String {
-        let body = base64_encode(file);
-        format!(
-            "{PEM_HEADER}\n{}\n{PEM_FOOTER}\n",
-            body.as_bytes()
-                .chunks(64)
-                .map(|chunk| String::from_utf8_lossy(chunk))
-                .collect::<String>()
-        )
     }
 
     #[test]
-    fn parsea_la_clave_openssh_en_pem() {
-        let (file, _key, public) = fixture();
-        let parsed_pem = parse_openssh_ed25519(&to_pem(&file)).expect("PEM válido");
-        assert_eq!(parsed_pem.public, public);
-        assert_eq!(parsed_pem.seed.len(), 32);
-        let error = parse_openssh_ed25519("no-es-pem").expect_err("crudo falla");
-        assert!(error.contains("PEM"), "{error}");
-    }
-
-    #[test]
-    fn rechaza_claves_cifradas_y_tipos_distintos() {
-        let (file, _key, _public) = fixture();
-        // ciphername "none" (4+4 bytes) → "aes256-ctr" (4+10 bytes).
-        let mut rewritten = Vec::new();
-        rewritten.extend_from_slice(OPENSSH_MAGIC);
-        push_string(&mut rewritten, b"aes256-ctr");
-        rewritten.extend_from_slice(&file[OPENSSH_MAGIC.len() + 8..]);
-        let error = parse_openssh_ed25519(&to_pem(&rewritten)).expect_err("cifrada falla");
-        assert!(error.contains("cifrada"), "{error}");
+    fn exige_passphrase_para_claves_cifradas() {
+        let private = generated(Algorithm::Ed25519);
+        let encrypted = private.encrypt(&mut SystemRng, "secreto").expect("cifrado");
+        let pem = to_pem(&encrypted);
+        assert!(parse_private_key(&pem, None).is_err());
+        assert!(parse_private_key(&pem, Some("mala")).is_err());
+        let parsed = parse_private_key(&pem, Some("secreto")).expect("descifrado");
+        assert_eq!(
+            parsed.public_key().to_bytes().expect("blob"),
+            private.public_key().to_bytes().expect("blob")
+        );
     }
 
     #[test]
     fn el_protocolo_responde_identidades_firma_y_fallos() {
-        let (_file, key, public) = fixture();
+        let keys: Vec<SshKey> = [
+            Algorithm::Ed25519,
+            Algorithm::Rsa { hash: None },
+            Algorithm::Ecdsa {
+                curve: EcdsaCurve::NistP256,
+            },
+        ]
+        .into_iter()
+        .map(|algorithm| to_ssh_key(generated(algorithm), "fixture"))
+        .collect();
         let directory = tempfile::tempdir().expect("tempdir");
         let path = directory.path().join("agent.sock");
         let listener = UnixListener::bind(&path).expect("bind");
         let stop = Arc::new(AtomicBool::new(false));
         let provider: KeyProvider = {
-            let keys = vec![key.clone()];
+            let keys = keys.clone();
             Arc::new(move || keys.clone())
         };
         let thread_provider = provider.clone();
@@ -505,23 +387,50 @@ mod tests {
         assert_eq!(payload[0], RESPONSE_IDENTITIES);
         assert_eq!(
             u32::from_be_bytes([payload[1], payload[2], payload[3], payload[4]]),
-            1
+            3
         );
         let mut reader = Reader::new(&payload[5..]);
-        assert_eq!(reader.string().expect("blob").to_vec(), key.blob);
-        assert_eq!(reader.string().expect("comentario"), b"fixture");
+        for key in &keys {
+            assert_eq!(reader.string().expect("blob").to_vec(), key.blob);
+            assert_eq!(reader.string().expect("comentario"), b"fixture");
+        }
 
         let message = b"mensaje de prueba";
-        let mut request = vec![REQUEST_SIGN];
-        push_string(&mut request, &key.blob);
-        push_string(&mut request, message);
-        write_msg(&mut stream, &request).expect("firma");
-        let payload = read_msg(&mut stream).expect("firma");
-        assert_eq!(payload[0], RESPONSE_SIGN);
-        let mut reader = Reader::new(&payload[1..]);
-        assert_eq!(reader.string().expect("tipo"), KEY_TYPE.as_bytes());
-        let signature = reader.string().expect("sig").to_vec();
-        assert!(verify_ed25519(&public, message, &signature));
+        for key in &keys {
+            let mut request = vec![REQUEST_SIGN];
+            push_string(&mut request, &key.blob);
+            push_string(&mut request, message);
+            write_msg(&mut stream, &request).expect("firma");
+            let payload = read_msg(&mut stream).expect("firma");
+            assert_eq!(payload[0], RESPONSE_SIGN);
+            let mut reader = Reader::new(&payload[1..]);
+            let algorithm = reader.string().expect("tipo").to_vec();
+            let signature = reader.string().expect("sig").to_vec();
+            assert!(!signature.is_empty());
+            let expected = Reader::new(&key.blob)
+                .string()
+                .expect("tipo del blob")
+                .to_vec();
+            assert_eq!(algorithm, expected);
+            match key.private.public_key().algorithm() {
+                Algorithm::Ecdsa { .. } => {
+                    let signed = key
+                        .private
+                        .sign("vaultix-test", HashAlg::Sha256, message)
+                        .expect("sshsig");
+                    assert!(
+                        key.private
+                            .public_key()
+                            .verify("vaultix-test", message, &signed)
+                            .is_ok()
+                    );
+                }
+                _ => {
+                    let resign = key.private.try_sign(message).expect("resign");
+                    assert_eq!(resign.as_bytes(), signature.as_slice());
+                }
+            }
+        }
 
         let mut unknown_blob_request = vec![REQUEST_SIGN];
         push_string(&mut unknown_blob_request, b"blob-desconocido");

@@ -458,7 +458,10 @@ pub fn tray_active(state: State<'_, AppState>) -> bool {
 }
 
 #[tauri::command]
-pub async fn ssh_agent_start(app: AppHandle) -> CommandResult<AgentStatus> {
+pub async fn ssh_agent_start(
+    app: AppHandle,
+    passphrase: Option<String>,
+) -> CommandResult<AgentStatus> {
     #[cfg(unix)]
     {
         let state = app.state::<AppState>();
@@ -474,8 +477,8 @@ pub async fn ssh_agent_start(app: AppHandle) -> CommandResult<AgentStatus> {
             .path()
             .app_config_dir()
             .map_err(|_| NO_CONFIG_DIR.to_string())?;
-        let handle =
-            crate::ssh_agent::spawn(&app, config_dir).map_err(|error| error.to_string())?;
+        let handle = crate::ssh_agent::spawn(&app, config_dir, passphrase)
+            .map_err(|error| error.to_string())?;
         *state
             .ssh_agent
             .lock()
@@ -484,7 +487,7 @@ pub async fn ssh_agent_start(app: AppHandle) -> CommandResult<AgentStatus> {
     }
     #[cfg(not(unix))]
     {
-        let _ = app;
+        let _ = (app, passphrase);
         Err("el agente SSH solo está disponible en Linux y macOS".to_string())
     }
 }
