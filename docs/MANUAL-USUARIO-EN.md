@@ -71,8 +71,11 @@ On startup Vaultix shows the **lock screen**:
 To unlock you need:
 
 1. The vault's **master password**.
-2. **Keyfile (optional):** binary or hexadecimal file. Hexadecimal keyfiles are
-   decoded automatically.
+2. **Keyfile (optional):** binary or hexadecimal file. The format selector includes
+   «Auto-detect» (the default): Vaultix tries to decode the content as hexadecimal and,
+   if it is not, uses the raw bytes. The format that works is remembered per vault.
+   KeePassXC warns «old key file format» with hexadecimal keyfiles: use binary keyfiles
+   to interoperate without warnings.
 
 If something is wrong, Vaultix reports that the password or keyfile is incorrect; the
 vault never opens half-way.

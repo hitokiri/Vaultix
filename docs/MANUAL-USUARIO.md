@@ -73,8 +73,11 @@ Al iniciar, Vaultix muestra la **pantalla de bloqueo**:
 Para desbloquear necesitas:
 
 1. **Contraseña maestra** del archivo.
-2. **Keyfile (opcional):** archivo binario o hexadecimal. Si tu keyfile está en
-   hexadecimal, Vaultix lo decodifica automáticamente.
+2. **Keyfile (opcional):** archivo binario o hexadecimal. El selector de formato incluye
+   «Auto-detectar» (default): Vaultix intenta decodificar el contenido como hexadecimal y,
+   si no lo es, lo usa como bytes crudos. El formato que funcione queda recordado por bóveda.
+   KeePassXC avisa «old key file format» con keyfiles hexadecimales: para interoperar sin
+   avisos, usa keyfiles binarios.
 
 Si te equivocas, Vaultix indica que la contraseña o el keyfile no son correctos; la
 bóveda nunca se abre a medias.

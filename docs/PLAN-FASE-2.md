@@ -51,8 +51,13 @@ Fase 1). Los números de milestone quedan estables; no renumerar.
 
 - [ ] Campo `otp` (`otpauth://totp/…?secret=…`) escrito en ambos sentidos además de `TOTP Seed`,
   para que KeePassXC active TOTP automáticamente (hallazgo §3.12 de la BITACORA).
-- [ ] Keyfile en formato raw/binario en vez de hex (elimina el aviso «old key file format» de
-  KeePassXC), manteniendo lectura del formato hex actual.
+- [x] Keyfile en formato raw/binario en vez de hex (elimina el aviso «old key file format» de
+  KeePassXC), manteniendo lectura del formato hex actual. **Implementado (2026-12-29):
+  `MasterKey::from_auto_keyfile` detecta el formato (hex válido → decodifica; si no → bytes
+  crudos) y el selector de LockScreen trae «Auto-detectar» como default con memoria por
+  bóveda (`lib/keyfileFormats.ts`, localStorage `vaultix.keyfileFormats`); raw y hex
+  explícitos siguen disponibles. El aviso de KeePassXC es inherente al keyfile hex y se
+  documenta en los manuales (recomendación: keyfile binario).**
 - [ ] Adaptador propio para `LocalChallenge` del crate `keepass` (compatibilidad KeePassXC),
   usando el trait `KeySource` ya existente.
 - [ ] SSH agent v2: claves RSA/ECDSA y claves ed25519 con passphrase (prompt en la UI).

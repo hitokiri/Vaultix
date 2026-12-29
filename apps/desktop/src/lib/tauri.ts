@@ -68,7 +68,7 @@ export function isTauri(): boolean {
   return "__TAURI_INTERNALS__" in window;
 }
 
-export type KeyfileFormat = "raw" | "hex";
+export type KeyfileFormat = "raw" | "hex" | "auto";
 
 export function vaultOpen(
   path: string,

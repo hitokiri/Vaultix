@@ -29,6 +29,7 @@ import {
   recentToFile,
 } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
+import { readKeyfileFormats, writeKeyfileFormat } from "../lib/keyfileFormats";
 import { CreateFileModal } from "./CreateFileModal";
 import { FileLibraryModal } from "./FileLibraryModal";
 
@@ -36,7 +37,7 @@ interface RealUnlockOptions {
   path: string;
   password: string;
   keyfile?: string | null;
-  keyfileFormat?: "raw" | "hex" | null;
+  keyfileFormat?: "raw" | "hex" | "auto" | null;
   create?: boolean;
 }
 
@@ -61,7 +62,7 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock, onPasskeyUnlock 
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [keyfile, setKeyfile] = useState<string | null>(null);
-  const [keyfileFormat, setKeyfileFormat] = useState<"raw" | "hex">("raw");
+  const [keyfileFormat, setKeyfileFormat] = useState<"raw" | "hex" | "auto">("auto");
   const [showFileLibrary, setShowFileLibrary] = useState(false);
   const [showCreateFile, setShowCreateFile] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
@@ -160,6 +161,8 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock, onPasskeyUnlock 
     const path = await pickKeyfile();
     if (!path) return;
     setKeyfile(path);
+    const savedFormat = readKeyfileFormats()[path];
+    setKeyfileFormat(savedFormat === "raw" || savedFormat === "hex" ? savedFormat : "auto");
     setStatus(t("Archivo llave cargado: {name}", { name: baseName(path) }));
   }
 
@@ -200,6 +203,7 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock, onPasskeyUnlock 
       setStatus(error);
       return;
     }
+    if (keyfile) writeKeyfileFormat(activeFile.path, keyfileFormat);
     if (rememberPassword) {
       await keychainStore(activeFile.path, password).catch(() => undefined);
     } else if (keychainReady) {
@@ -369,8 +373,9 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock, onPasskeyUnlock 
                     <span>{t("Formato")}</span>
                     <select
                       value={keyfileFormat}
-                      onChange={(event) => setKeyfileFormat(event.target.value as "raw" | "hex")}
+                      onChange={(event) => setKeyfileFormat(event.target.value as "raw" | "hex" | "auto")}
                     >
+                      <option value="auto">{t("Auto-detectar")}</option>
                       <option value="raw">{t("Binario")}</option>
                       <option value="hex">{t("Hexadecimal")}</option>
                     </select>

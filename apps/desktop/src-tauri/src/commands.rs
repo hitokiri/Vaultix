@@ -62,6 +62,7 @@ fn build_master_key(
     let path = keyfile.as_deref().map(Path::new);
     let result = match keyfile_format.as_deref() {
         Some("hex") => MasterKey::from_hex_keyfile(Some(password), path),
+        Some("auto") | None => MasterKey::from_auto_keyfile(Some(password), path),
         _ => MasterKey::from_files(Some(password), path),
     };
     result.map_err(|error| error.to_string())
@@ -79,6 +80,10 @@ fn vault_secret_from_inputs(
         (Some(path), Some("hex")) => {
             let raw = std::fs::read(Path::new(path)).map_err(|error| error.to_string())?;
             Some(vaultix_core::keys::decode_hex_keyfile(&raw).map_err(|error| error.to_string())?)
+        }
+        (Some(path), Some("auto") | None) => {
+            let raw = std::fs::read(Path::new(path)).map_err(|error| error.to_string())?;
+            Some(vaultix_core::keys::decode_hex_keyfile(&raw).unwrap_or(raw))
         }
         (Some(path), _) => Some(std::fs::read(Path::new(path)).map_err(|error| error.to_string())?),
         (None, _) => None,

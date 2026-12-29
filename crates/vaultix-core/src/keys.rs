@@ -74,6 +74,24 @@ impl MasterKey {
             keyfile: keyfile_bytes,
         })
     }
+
+    pub fn from_auto_keyfile(
+        password: Option<&str>,
+        keyfile: Option<&Path>,
+    ) -> Result<Self, CoreError> {
+        let keyfile_bytes = match keyfile {
+            Some(path) => {
+                let raw = read_keyfile(path)?;
+                Some(decode_hex_keyfile(&raw).unwrap_or(raw))
+            }
+            None => None,
+        };
+
+        Ok(Self {
+            password: password.map(str::to_owned),
+            keyfile: keyfile_bytes,
+        })
+    }
 }
 
 fn read_keyfile(path: &Path) -> Result<Vec<u8>, CoreError> {
@@ -138,5 +156,32 @@ impl KeySource for MasterKey {
         }
 
         Ok(key)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write_temp(name: &str, bytes: &[u8]) -> PathBuf {
+        let path = std::env::temp_dir().join(format!("vaultix-keys-{name}"));
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    #[test]
+    fn auto_keyfile_decodes_hex_content() {
+        let path = write_temp("hex.kf", b"deadbeef");
+        let key = MasterKey::from_auto_keyfile(Some("p"), Some(&path)).unwrap();
+        assert_eq!(key.keyfile, Some(vec![0xde, 0xad, 0xbe, 0xef]));
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn auto_keyfile_falls_back_to_raw_bytes() {
+        let path = write_temp("raw.kf", b"zz-not-hex");
+        let key = MasterKey::from_auto_keyfile(Some("p"), Some(&path)).unwrap();
+        assert_eq!(key.keyfile, Some(b"zz-not-hex".to_vec()));
+        std::fs::remove_file(&path).ok();
     }
 }

@@ -67,7 +67,7 @@ interface RealUnlockOptions {
   path: string;
   password: string;
   keyfile?: string | null;
-  keyfileFormat?: "raw" | "hex" | null;
+  keyfileFormat?: "raw" | "hex" | "auto" | null;
   create?: boolean;
 }
 

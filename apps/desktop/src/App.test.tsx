@@ -443,7 +443,7 @@ describe("Vaultix desktop (Tauri real)", () => {
       "/home/hiko/Vaults/personal.kdbx",
       "maestra123",
       null,
-      "raw",
+      "auto",
     );
     expect(await screen.findByRole("heading", { name: "Todos los secretos" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "GitHub" })).toBeInTheDocument();
