@@ -113,3 +113,12 @@ en CI), más:
 - Matriz de hardware por milestone (dispositivo real, como la matriz de interop de la Fase 1).
 - Cada milestone cierra con gates verdes y commit propio; el push pasa por el gate de SonarQube
   del pre-push.
+
+## 7. Backlog vivo — candidatos a fases futuras (sin milestone asignado)
+
+- [ ] **Integración con Azure Key Vault** (pedido del usuario, 2026-12-29): conectar Vaultix con
+  los KV de Azure. Alcance por definir antes de asignar milestone: ¿sync/backup de la bóveda
+  `.kdbx` dentro de un KV? ¿lectura/escritura de secretos individuales? ¿autenticación
+  (managed identity / service principal)? Restricciones conocidas: el crate `keepass` solo
+  expone `Value<String>` (sin binarios) y la app es local-first sin dependencias de nube —
+  cualquier integración debe ser opt-in y no romper el modo offline.
