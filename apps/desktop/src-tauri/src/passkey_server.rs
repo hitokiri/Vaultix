@@ -323,6 +323,48 @@ fn start_flow(
     Ok(format!("http://localhost:{port}/"))
 }
 
+fn ceremony_over(
+    app: &AppHandle,
+    mode: Mode,
+    started: Instant,
+    timeout: Duration,
+    cancel: &AtomicBool,
+) -> bool {
+    let cancelled = cancel.load(Ordering::SeqCst);
+    if cancelled || started.elapsed() > timeout {
+        let reason = if cancelled {
+            "el flujo fue cancelado"
+        } else {
+            "tiempo de la ceremonia agotado"
+        };
+        if mode == Mode::Diagnose {
+            emit_diagnose(
+                app,
+                &DiagnoseDonePayload {
+                    ok: false,
+                    error: Some(reason.to_string()),
+                    create_prf: None,
+                    assert_prf: None,
+                },
+            );
+        } else {
+            emit_done(
+                app,
+                &mode,
+                &DonePayload {
+                    ok: false,
+                    error: Some(reason.to_string()),
+                    vault_name: None,
+                    entry_count: None,
+                },
+            );
+        }
+        true
+    } else {
+        false
+    }
+}
+
 fn serve(
     app: AppHandle,
     listener: TcpListener,
@@ -335,34 +377,7 @@ fn serve(
     listener.set_nonblocking(true).ok();
 
     loop {
-        if cancel.load(Ordering::SeqCst) || started.elapsed() > timeout {
-            let reason = if cancel.load(Ordering::SeqCst) {
-                "el flujo fue cancelado"
-            } else {
-                "tiempo de la ceremonia agotado"
-            };
-            if flow.mode == Mode::Diagnose {
-                emit_diagnose(
-                    &app,
-                    &DiagnoseDonePayload {
-                        ok: false,
-                        error: Some(reason.to_string()),
-                        create_prf: None,
-                        assert_prf: None,
-                    },
-                );
-            } else {
-                emit_done(
-                    &app,
-                    &flow.mode,
-                    &DonePayload {
-                        ok: false,
-                        error: Some(reason.to_string()),
-                        vault_name: None,
-                        entry_count: None,
-                    },
-                );
-            }
+        if ceremony_over(&app, flow.mode, started, timeout, &cancel) {
             break;
         }
         match listener.accept() {
