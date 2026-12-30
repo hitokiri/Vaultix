@@ -123,6 +123,7 @@ INTEROP_MODE=dump|mutate  (mismas variables, sin las de keyfile)  cargo test …
 - Recurso de regresión: `crates/vaultix-core/tests/resources/interop_kdbx40.kdbx` — bóveda real
   re-guardada por KeePassXC 2.8.0 (KDBX 4.0, 7 entradas, datos falsos).
 
-**KeePassDX — pendiente.** Verificar en el dispositivo Android del usuario los escenarios con ☐ en
-su columna (2, 3, 4, 5, 7, 8, 9, 10, 12, 13). Al terminar: marcar cada ☐ → ✅/❌, registrar fecha y
-versión de KeePassDX aquí, y mover la verificación de M5 a completada en `docs/PLAN-FASE-1.md`.
+**KeePassDX — opcional (decisión 2026-12-29: la Fase 1 se cierra solo con KeePassXC; M5 ya está
+marcada como completada en `docs/PLAN-FASE-1.md`).** Si el usuario verifica en su dispositivo
+Android los escenarios con ☐ en su columna (2, 3, 4, 5, 7, 8, 9, 10, 12, 13): marcar cada ☐ →
+✅/❌ y registrar fecha y versión de KeePassDX aquí.

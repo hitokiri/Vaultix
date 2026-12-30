@@ -1,6 +1,6 @@
 # Plan — Fase 1: Core Rust + Tauri + KDBX reales
 
-Estado: en ejecución — M1–M4 completados; M5 en curso (interop con KeePassXC ejecutada el 2026-12-29; queda KeePassDX en el dispositivo del usuario).
+Estado: **completada** — M1–M5 cerrados. Decisión explícita (2026-12-29): la Fase 1 se cierra con la verificación de interop contra KeePassXC 2.8.0 (12/13 escenarios, `docs/INTEROP-MATRIZ.md`); KeePassDX queda como verificación opcional en el dispositivo del usuario y no bloquea la Fase 2.
 
 ## 1. Punto de partida
 
@@ -90,7 +90,7 @@ Notas de cierre:
 - `entries_*` / `entry_*`: alta, baja, edición y borrado con mapeo completo a plantillas, campos protegidos, `KPEX_PASSKEY_*` y tags.
 - Criterio: editar una entrada en Vaultix y verla correcta en KeePassXC/KeePassDX 4.2+; passkeys visibles en ambos. Verificado con KeePassXC 2.8.0 en la matriz de interop (2026-12-29); KeePassDX pendiente. El crate no permite custom data binario en Fase 1, ver lecciones.
 
-### M5 — Migración final, empaquetado y verificación de interop (en curso)
+### M5 — Migración final, empaquetado y verificación de interop ✅ (completada)
 - [x] Eliminar el camino mock de la app real (queda solo para tests). Decisión tomada sobre las etiquetas de campos personalizados: se mantienen slugificadas como clave (`telefono-de-respaldo`) porque son identificadores estables — la etiqueta legible se regenera al leer con `humanizeKey`, y usar la etiqueta legible como clave sujetaría los identificadores a renombres y alteraría mayúsculas (p. ej. preposiciones) en cada round-trip. Usar la etiqueta legible como clave queda como mejora futura de interop en `docs/INTEROP-MATRIZ.md`.
 - [x] Empaquetado con Tauri bundler: configuración de bundle completada (categoría, descripciones, copyright) y `bundle.targets` restringido a formatos con soporte de auto-update. Artefacto Linux verificado: `Vaultix_0.1.0_amd64.AppImage` (81 MiB) con `npx tauri build` desde `apps/desktop` (el `target/` vive en la raíz del workspace). Desarrollo se sigue haciendo con `tauri dev`.
 - [x] Decisión de formato para auto-update: `bundle.targets: ["appimage", "msi", "nsis", "app", "dmg"]` en `tauri.conf.json` — solo formatos compatibles con el updater (el bundler filtra por plataforma los targets no aplicables, ver `Settings::package_types()` en tauri-bundler: la lista explícita se filtra por los tipos nativos del OS). `deb`/`rpm`/`pacman` excluidos: las instalaciones gestionadas por dpkg/rpm/pacman quedan fuera del updater y crearían dos caminos de instalación que pelean. En Linux el updater reutiliza el AppImage (`createUpdaterArtifacts` + firma); en macOS el `tar.gz` del bundle; en Windows MSI/NSIS.
