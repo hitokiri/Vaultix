@@ -316,6 +316,27 @@ Fuera de alcance: «minimizar la ventana al iniciar la app» y cargar bases prev
 sin contraseña recordada en el keychain (Vaultix siempre pide contraseña; el
 desbloqueo automático solo ocurre con contraseña recordada, por decisión del usuario).
 
+### M11 — Pulido posterior y cadena de seguridad (pedidos del usuario, 2026-12-30)
+
+- [x] Arrastrar y soltar entradas desde la lista hacia las carpetas de la barra
+  lateral (soltar sobre la sección «Carpetas» las devuelve a la raíz), con feedback
+  visual durante el arrastre: contorno punteado en los destinos válidos, resaltado
+  del destino bajo el cursor y entrada arrastrada semitransparente.
+- [x] Gestión de etiquetas: clic derecho en el chip → «Renombrar etiqueta…» (se aplica
+  a todas las entradas) y «Eliminar etiqueta…» (con confirmación); el comando Rust
+  `entries_update_tag` recorre el árbol y guarda en disco una sola vez (antes: un
+  guardado por entrada).
+- [x] Nube de etiquetas con scroll (`max-height`) para que la barra lateral no se
+  desborde cuando las etiquetas crecen.
+- [x] Seguridad: OSV-Scanner (OSV.dev cubre npm y cargo) sustituye a `npm audit` en el
+  job Security, ignorando advisories marcados como informativos; `cargo-audit`
+  (RustSec) y semgrep se conservan. Dependabot configurado (npm, cargo y
+  github-actions; semanal, minor/patch agrupados) con alerts activados.
+- [x] Carril de `App.test.tsx` corregido: los atajos de borrado esperan a que la
+  entrada se renderice (CI fallaba por flake).
+- [x] Versión 0.2.1 con su tag; README (EN/ES), ARQUITECTURA (§6.10) y este plan
+  actualizados.
+
 ## 4. Fuera de alcance salvo decisión explícita posterior
 
 - Extensión de navegador, sync LAN/la nube y las pestañas Integration / Server-Service de KeePassXC.

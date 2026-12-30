@@ -286,6 +286,12 @@ existentes vía `nmcli -t connection show`), `networksetup -setairportnetwork`
 9. **Sin telemetría ni red propia.** La única salida de red es la del SO para Wi-Fi
    y el update banner de Tauri (formatos con soporte de updater: AppImage/MSI/NSIS/
    app/dmg; `deb`/`rpm`/`pacman` excluidos a propósito).
+10. **Cadena de verificación continua.** CI ejecuta fmt/clippy/test de Rust, tests,
+    typecheck y build del frontend, y un job de seguridad con OSV-Scanner (OSV.dev
+    cubre npm y cargo; los advisories marcados como informativos no fallan el gate),
+    cargo-audit (RustSec, fuente oficial de Rust) y semgrep. El hook pre-push exige el
+    quality gate de SonarQube y al commitear pasa un escaneo de secretos. Dependabot
+    abre PRs semanales de actualización para npm, cargo y github-actions.
 
 ## 7. Flujos
 

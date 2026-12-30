@@ -54,7 +54,8 @@ diseñador, y documentación formal (`docs/MANUAL-USUARIO.md`, `docs/MANUAL-USUA
 del visor de documentación de la app.
 
 - `cargo test --workspace` → verde (core + app Tauri).
-- `npm test` → 146 tests de UI pasan (jsdom, con mocks de Tauri como fixtures).
+- `npm test` → 206 tests de UI pasan (jsdom, con mocks de Tauri como fixtures).
+- `npx playwright test` → 16 flujos end-to-end pasan (mock IPC, Chromium headless).
 - `npm run typecheck` y `npm run build` → pasan.
 - Apertura y creación de bóvedas reales con contraseña maestra y keyfile (raw/hex).
 - CRUD de entradas real: crear, editar, eliminar, favoritos y etiquetas con auto-guardado.
@@ -77,6 +78,12 @@ del visor de documentación de la app.
 - Creación de entradas desde el selector de plantillas y diseñador de plantillas personalizadas.
 - Sidebar con categorías, favoritos, etiquetas y contadores; búsqueda por título, etiquetas y
   campos no sensibles; atajo `⌘K` / `Ctrl+K`.
+- Árbol de carpetas anidado con contadores, arrastrar y soltar para mover entradas entre
+  carpetas y papelera del sistema con restauración; las etiquetas se filtran con un clic y se
+  renombran o eliminan en masa desde su menú contextual.
+- Opciones de inicio: instancia única, arranque con el sistema, reabrir la última bóveda y
+  umbral de aviso de vencimiento; el comportamiento de la ventana (minimizar en vez de salir,
+  ocultar a la bandeja al minimizar) es configurable en Ajustes.
 - Plantilla Wi-Fi con código QR `WIFI:` y conexión automática de la red (nmcli/netsh/CoreWLAN).
 - Integración opcional con **Azure Key Vault** a través de Azure CLI: explorar los vaults y
   los secretos a los que se tiene acceso, importarlos como entradas de tipo API key y

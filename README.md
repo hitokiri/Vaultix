@@ -58,7 +58,8 @@ documentation (`docs/MANUAL-USUARIO.md`, `docs/MANUAL-USUARIO-EN.md`, `docs/ARQU
 with 16 screenshots in `docs/img/` (ES/EN) that also render inside the app's docs viewer.
 
 - `cargo test --workspace` → green (core + Tauri app).
-- `npm test` → 146 UI tests pass (jsdom, with Tauri mocks as fixtures).
+- `npm test` → 206 UI tests pass (jsdom, with Tauri mocks as fixtures).
+- `npx playwright test` → 16 end-to-end flows pass (mocked IPC, headless Chromium).
 - `npm run typecheck` and `npm run build` → pass.
 - Real vault open and creation with master password and keyfile (raw/hex).
 - Real entry CRUD: create, edit, delete, favorites and tags with auto-save.
@@ -81,6 +82,12 @@ with 16 screenshots in `docs/img/` (ES/EN) that also render inside the app's doc
 - Entry creation from the template picker and the custom-template designer.
 - Sidebar with categories, favorites, tags and counters; search by title, tags and non-sensitive
   fields; `⌘K` / `Ctrl+K` shortcut.
+- Nested folder tree with counters, drag & drop to move entries between folders and a system
+  recycle bin with restore; tags filter with one click and can be renamed or removed in bulk
+  from their context menu.
+- Startup options: single instance, launch at login, reopen the last vault and an expiry-warning
+  threshold; window behavior (minimize instead of close, hide to the tray on minimize) is
+  configurable in Settings.
 - Wi-Fi template with a `WIFI:` QR code and automatic network connection
   (nmcli/netsh/CoreWLAN).
 - Optional **Azure Key Vault** integration through Azure CLI: browse the vaults and
