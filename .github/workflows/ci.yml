@@ -13,7 +13,7 @@ jobs:
     name: Rust (fmt, clippy, test)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Instalar dependencias de Tauri (Linux)
         run: |
           sudo apt-get update
@@ -33,7 +33,7 @@ jobs:
     name: Frontend (test, typecheck, build)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version: 26
@@ -53,7 +53,7 @@ jobs:
     name: Security (osv-scanner + audit + semgrep)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Compilar imagen
         run: docker build -q -f security/Dockerfile -t vaultix-security security
       - name: Auditorías y semgrep
