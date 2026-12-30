@@ -171,12 +171,7 @@ a {
 .brand-mark {
   width: 38px;
   height: 38px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  color: white;
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
-  box-shadow: 0 8px 20px rgba(99, 102, 241, 0.35);
+  flex-shrink: 0;
 }
 
 .brand-name {
@@ -514,6 +509,71 @@ a {
   width: 100%;
 }
 
+.azure-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  color: var(--muted);
+}
+
+.azure-search-row .text-input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.azure-combobox {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.azure-combobox > .text-input {
+  width: 100%;
+}
+
+.azure-combobox-list {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: 220px;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.25));
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+
+.azure-combobox-list li {
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.azure-combobox-list li:hover {
+  background: rgba(127, 127, 127, 0.15);
+}
+
+.azure-secret-filter-row {
+  margin-top: 2px;
+}
+
+.azure-filter-count {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .azure-vault-list,
 .azure-secret-list {
   list-style: none;
@@ -591,14 +651,6 @@ a {
   border-radius: 999px;
   padding: 0 6px;
   white-space: nowrap;
-}
-
-.azure-write-block {
-  width: 100%;
-}
-
-.azure-write-block .text-input {
-  width: 100%;
 }
 
 .azure-notice {
@@ -2428,15 +2480,15 @@ html[data-font-size="large"] body {
   padding: 0 4px;
 }
 
+.lock-brand-sub .pill {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
 .lock-mark {
   width: 46px;
   height: 46px;
-  display: grid;
-  place-items: center;
   flex-shrink: 0;
-  border-radius: 14px;
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
-  box-shadow: 0 12px 28px rgba(99, 102, 241, 0.4);
 }
 
 .lock-brand-name {

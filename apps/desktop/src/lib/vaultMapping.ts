@@ -38,6 +38,7 @@ export function detectTemplateId(fields: Record<string, string>): string | null 
   for (const [key, value] of Object.entries(fields)) lower[key.toLowerCase()] = value;
   if ("ssid" in lower || "bssid" in lower) return "wifi";
   if ("cardnumber" in lower || "cardholder" in lower || "cvv" in lower) return "credit-card";
+  if ("kvvalue" in lower || "kvidentifier" in lower || "kvtags" in lower) return "azkv";
   if (("privatekey" in lower || "publickey" in lower) && ("host" in lower || "keytype" in lower)) return "ssh-key";
   if (
     "relyingparty" in lower ||

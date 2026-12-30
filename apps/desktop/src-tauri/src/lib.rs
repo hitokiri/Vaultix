@@ -105,11 +105,13 @@ pub fn run() {
             keychain::keychain_delete,
             azure::azure_status,
             azure::azure_login,
+            azure::azure_logout,
             azure::azure_subscriptions,
             azure::azure_vaults_list,
             azure::azure_secrets_list,
             azure::azure_secret_get,
-            azure::azure_secret_set
+            azure::azure_secret_set,
+            azure::azure_secret_set_attributes
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Vaultix");

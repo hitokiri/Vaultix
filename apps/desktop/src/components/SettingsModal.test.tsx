@@ -45,7 +45,9 @@ function renderModal(
       onRevokePasskey={onRevokePasskey}
       onDiagnosePasskey={onDiagnosePasskey}
       templates={BUILTIN_TEMPLATES}
+      entries={[]}
       onAzureImported={vi.fn()}
+      onAzureUpdated={vi.fn()}
     />,
   );
   return {

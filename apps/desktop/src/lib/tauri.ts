@@ -326,6 +326,20 @@ export interface AzureSecretMeta {
   name: string;
   enabled: boolean;
   contentType: string | null;
+  tags: Record<string, string>;
+  updated: string | null;
+  secretId: string | null;
+}
+
+export interface AzureSecretDetail {
+  value: string;
+  tags: Record<string, string>;
+  contentType: string | null;
+  created: string | null;
+  updated: string | null;
+  activationAt: string | null;
+  expiresAt: string | null;
+  identifier: string | null;
 }
 
 export function azureStatus(): Promise<AzureStatus> {
@@ -334,6 +348,10 @@ export function azureStatus(): Promise<AzureStatus> {
 
 export function azureLogin(): Promise<AzureStatus> {
   return invoke<AzureStatus>("azure_login");
+}
+
+export function azureLogout(): Promise<AzureStatus> {
+  return invoke<AzureStatus>("azure_logout");
 }
 
 export function azureSubscriptions(): Promise<AzureSubscription[]> {
@@ -358,8 +376,12 @@ export function azureSecretGet(
   vault: string,
   name: string,
   subscription?: string | null,
-): Promise<string> {
-  return invoke<string>("azure_secret_get", { vault, name, subscription: subscription ?? null });
+): Promise<AzureSecretDetail> {
+  return invoke<AzureSecretDetail>("azure_secret_get", {
+    vault,
+    name,
+    subscription: subscription ?? null,
+  });
 }
 
 export function azureSecretSet(
@@ -367,8 +389,29 @@ export function azureSecretSet(
   name: string,
   value: string,
   subscription?: string | null,
+  tags?: Record<string, string> | null,
 ): Promise<void> {
-  return invoke("azure_secret_set", { vault, name, value, subscription: subscription ?? null });
+  return invoke("azure_secret_set", {
+    vault,
+    name,
+    value,
+    subscription: subscription ?? null,
+    tags: tags ?? {},
+  });
+}
+
+export function azureSecretSetAttributes(
+  vault: string,
+  name: string,
+  subscription?: string | null,
+  tags?: Record<string, string> | null,
+): Promise<void> {
+  return invoke("azure_secret_set_attributes", {
+    vault,
+    name,
+    subscription: subscription ?? null,
+    tags: tags ?? {},
+  });
 }
 
 export async function pickKdbxFile(): Promise<string | null> {

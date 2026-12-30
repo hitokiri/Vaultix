@@ -130,3 +130,30 @@ export function fieldKindLabel(kind: string): string {
   };
   return labels[kind] ?? kind;
 }
+
+// `file-encoding` lo stampa el CLI az en todo `secret set --file`; Vaultix no
+// lo gestiona. Las entradas guardadas antes del fix todavía lo traen dentro de
+// `kvTags`: esta función lo quita al persistir para sanearlas.
+export function stripFileEncodingTags(text: string): string {
+  return text
+    .split("\n")
+    .filter((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        return true;
+      }
+      const separator = trimmed.indexOf(":");
+      const name = (separator === -1 ? trimmed : trimmed.slice(0, separator)).trim();
+      return name !== "file-encoding";
+    })
+    .join("\n");
+}
+
+// `file-encoding` lo stampa el CLI az en todo `secret set --file`; Vaultix no
+// lo gestiona, así que nunca se muestra ni se copia a la entrada.
+export function formatAzureTags(tags: Record<string, string>): string {
+  return Object.entries(tags)
+    .filter(([name]) => name !== "file-encoding")
+    .map(([name, value]) => (value ? `${name}: ${value}` : name))
+    .join("\n");
+}

@@ -185,6 +185,37 @@ export const BUILTIN_TEMPLATES: Template[] = [
     ],
   },
   {
+    id: "azkv",
+    name: "Secreto de Azure Key Vault",
+    description: "Secreto importado de Azure Key Vault: valor, etiquetas, identificador y fechas de Azure.",
+    icon: "Cloud",
+    category: "keys",
+    layout: "form",
+    summaryFields: ["kvVault", "kvTags"],
+    sections: [
+      {
+        title: "Secreto",
+        fields: [
+          { key: "kvValue", label: "Valor del secreto", kind: "secret", sensitive: true, copyable: true, fullWidth: true },
+          { key: "kvVault", label: "Key Vault", kind: "text", copyable: true },
+          { key: "kvIdentifier", label: "Identificador", kind: "url", copyable: true, fullWidth: true },
+          { key: "kvContentType", label: "Content type", kind: "text" },
+          { key: "kvTags", label: "Tags", kind: "multiline", fullWidth: true, help: "Pares nombre: valor de las etiquetas del secreto en Azure, una por línea." },
+        ],
+      },
+      {
+        title: "Fechas (Azure)",
+        fields: [
+          { key: "kvCreated", label: "Creado", kind: "text" },
+          { key: "kvUpdated", label: "Actualizado", kind: "text" },
+          { key: "kvActivationAt", label: "Activo desde", kind: "text" },
+          { key: "kvExpiresAt", label: "Expira", kind: "text" },
+        ],
+      },
+      { title: "Notas", fields: [{ ...notesField, section: "Notas" }] },
+    ],
+  },
+  {
     id: "ssh-key",
     name: "Clave SSH",
     description: "Host, usuario, clave privada y passphrase.",

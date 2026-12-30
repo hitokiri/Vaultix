@@ -6,6 +6,7 @@
 //! no aparecer en los argumentos del proceso. Los errores nunca incluyen el
 //! stdout de `az` cuando puede contener un valor de secreto.
 
+use std::collections::BTreeMap;
 use std::process::{Command, Output};
 
 use serde::{Deserialize, Serialize};
@@ -48,6 +49,24 @@ pub struct AzureSecretMeta {
     pub name: String,
     pub enabled: bool,
     pub content_type: Option<String>,
+    pub tags: BTreeMap<String, String>,
+    pub updated: Option<String>,
+    pub secret_id: Option<String>,
+}
+
+/// Detalle de un secreto devuelto por `az keyvault secret show` (incluye el
+/// valor; los errores de parseo son genéricos para no filtrarlo).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AzureSecretDetail {
+    pub value: String,
+    pub tags: BTreeMap<String, String>,
+    pub content_type: Option<String>,
+    pub created: Option<String>,
+    pub updated: Option<String>,
+    pub activation_at: Option<String>,
+    pub expires_at: Option<String>,
+    pub identifier: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -107,18 +126,40 @@ struct SecretRow {
     attributes: Option<SecretAttributes>,
     #[serde(default)]
     content_type: Option<String>,
+    #[serde(default)]
+    tags: Option<BTreeMap<String, String>>,
+    #[serde(default)]
+    id: Option<String>,
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct SecretAttributes {
     #[serde(default)]
     enabled: Option<bool>,
+    #[serde(default)]
+    created: Option<String>,
+    #[serde(default)]
+    updated: Option<String>,
+    #[serde(default)]
+    expires: Option<String>,
+    #[serde(default)]
+    not_before: Option<String>,
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct SecretShow {
     #[serde(default)]
     value: Option<String>,
+    #[serde(default)]
+    tags: BTreeMap<String, String>,
+    #[serde(default)]
+    content_type: Option<String>,
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    attributes: Option<SecretAttributes>,
 }
 
 fn parse_account(json: &str) -> Result<AzureAccount, String> {
@@ -172,20 +213,35 @@ fn parse_secrets(json: &str) -> Result<Vec<AzureSecretMeta>, String> {
                 name: row.name?,
                 enabled: row
                     .attributes
+                    .as_ref()
                     .and_then(|attrs| attrs.enabled)
                     .unwrap_or(true),
                 content_type: row.content_type,
+                tags: row.tags.unwrap_or_default(),
+                updated: row.attributes.and_then(|attrs| attrs.updated),
+                secret_id: row.id,
             })
         })
         .collect())
 }
 
-/// Extrae el valor de `az keyvault secret show`. Los errores son genéricos a
-/// propósito: el stdout de ese comando contiene el valor del secreto.
-fn parse_secret_value(json: &str) -> Result<String, String> {
+/// Extrae el valor y los metadatos de `az keyvault secret show`. Los errores
+/// son genéricos a propósito: el stdout de ese comando contiene el valor.
+fn parse_secret_detail(json: &str) -> Result<AzureSecretDetail, String> {
     let missing = || "la respuesta de Azure no incluyó el valor del secreto".to_string();
     let raw: SecretShow = serde_json::from_str(json).map_err(|_| missing())?;
-    raw.value.ok_or_else(missing)
+    let value = raw.value.ok_or_else(missing)?;
+    let attrs = raw.attributes;
+    Ok(AzureSecretDetail {
+        value,
+        tags: raw.tags,
+        content_type: raw.content_type,
+        created: attrs.as_ref().and_then(|attrs| attrs.created.clone()),
+        updated: attrs.as_ref().and_then(|attrs| attrs.updated.clone()),
+        activation_at: attrs.as_ref().and_then(|attrs| attrs.not_before.clone()),
+        expires_at: attrs.as_ref().and_then(|attrs| attrs.expires.clone()),
+        identifier: raw.id,
+    })
 }
 
 /// Ejecuta `az` con fallback a `az.cmd` en Windows (el instalador puede dejar
@@ -253,6 +309,13 @@ pub fn login() -> Result<AzureStatus, String> {
     Ok(status())
 }
 
+/// `az logout` cierra la sesión actual; el panel puede volver a ofrecer
+/// `az login` para elegir otra cuenta en el navegador.
+pub fn logout() -> Result<AzureStatus, String> {
+    run_az(&["logout"])?;
+    Ok(status())
+}
+
 pub fn subscriptions() -> Result<Vec<AzureSubscription>, String> {
     let json = run_az(&["account", "list", "--output", "json"])?;
     parse_subscriptions(&json)
@@ -287,7 +350,11 @@ pub fn secrets_list(
     parse_secrets(&json)
 }
 
-pub fn secret_get(vault: &str, name: &str, subscription: Option<&str>) -> Result<String, String> {
+pub fn secret_get(
+    vault: &str,
+    name: &str,
+    subscription: Option<&str>,
+) -> Result<AzureSecretDetail, String> {
     let vault = vault.trim();
     let name = name.trim();
     if vault.is_empty() {
@@ -311,7 +378,16 @@ pub fn secret_get(vault: &str, name: &str, subscription: Option<&str>) -> Result
     }
     args.extend(["--output", "json"]);
     let json = run_az(&args)?;
-    parse_secret_value(&json)
+    parse_secret_detail(&json)
+}
+
+// `az` parsea `--tags` como lista de argumentos (nargs='*'): cada par debe ir
+// como argumento propio. Si se pasan todos unidos por espacios en un solo
+// argumento, az los toma como UN tag cuyo valor es el resto de la cadena.
+fn format_tags(tags: &BTreeMap<String, String>) -> Vec<String> {
+    tags.iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect()
 }
 
 pub fn secret_set(
@@ -319,6 +395,7 @@ pub fn secret_set(
     name: &str,
     value: &str,
     subscription: Option<&str>,
+    tags: Option<&BTreeMap<String, String>>,
 ) -> Result<(), String> {
     let vault = vault.trim();
     let name = name.trim();
@@ -356,6 +433,59 @@ pub fn secret_set(
         args.push("--subscription");
         args.push(subscription);
     }
+    let tag_pairs = tags
+        .filter(|tags| !tags.is_empty())
+        .map(format_tags)
+        .unwrap_or_default();
+    if !tag_pairs.is_empty() {
+        args.push("--tags");
+        args.extend(tag_pairs.iter().map(String::as_str));
+    }
+    args.extend(["--output", "none"]);
+    run_az(&args)?;
+    Ok(())
+}
+
+// Actualiza los atributos (incluidas las tags) de la versión actual del secreto
+// SIN crear una versión nueva: `az keyvault secret set-attributes` parcha la
+// última versión. Las tags se reemplazan con lo que se envían (mapa vacío ⇒ se
+// limpian todas), por eso quien llama debe mandar el mapa ya mergeado.
+pub fn secret_set_attributes(
+    vault: &str,
+    name: &str,
+    subscription: Option<&str>,
+    tags: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    let vault = vault.trim();
+    let name = name.trim();
+    if vault.is_empty() {
+        return Err("elegí un Key Vault de destino".to_string());
+    }
+    if name.is_empty() {
+        return Err("el secreto necesita un nombre".to_string());
+    }
+    let mut args: Vec<&str> = vec![
+        "keyvault",
+        "secret",
+        "set-attributes",
+        "--vault-name",
+        vault,
+        "--name",
+        name,
+    ];
+    if let Some(subscription) = subscription {
+        args.push("--subscription");
+        args.push(subscription);
+    }
+    let tag_pairs = format_tags(tags);
+    args.push("--tags");
+    if tag_pairs.is_empty() {
+        // Un argumento vacío limpia todas las tags de la versión actual
+        // (convención documentada por az: "Use '' to clear existing tags").
+        args.push("");
+    } else {
+        args.extend(tag_pairs.iter().map(String::as_str));
+    }
     args.extend(["--output", "none"]);
     run_az(&args)?;
     Ok(())
@@ -371,6 +501,14 @@ pub async fn azure_status() -> AzureStatus {
 #[tauri::command]
 pub async fn azure_login() -> CommandResult<AzureStatus> {
     match tauri::async_runtime::spawn_blocking(login).await {
+        Ok(result) => result,
+        Err(_) => Err(AZ_TASK_ERROR.to_string()),
+    }
+}
+
+#[tauri::command]
+pub async fn azure_logout() -> CommandResult<AzureStatus> {
+    match tauri::async_runtime::spawn_blocking(logout).await {
         Ok(result) => result,
         Err(_) => Err(AZ_TASK_ERROR.to_string()),
     }
@@ -412,7 +550,7 @@ pub async fn azure_secret_get(
     vault: String,
     name: String,
     subscription: Option<String>,
-) -> CommandResult<String> {
+) -> CommandResult<AzureSecretDetail> {
     match tauri::async_runtime::spawn_blocking(move || {
         secret_get(&vault, &name, subscription.as_deref())
     })
@@ -429,9 +567,34 @@ pub async fn azure_secret_set(
     name: String,
     value: String,
     subscription: Option<String>,
+    tags: Option<BTreeMap<String, String>>,
 ) -> CommandResult<()> {
     match tauri::async_runtime::spawn_blocking(move || {
-        secret_set(&vault, &name, &value, subscription.as_deref())
+        secret_set(
+            &vault,
+            &name,
+            &value,
+            subscription.as_deref(),
+            tags.as_ref(),
+        )
+    })
+    .await
+    {
+        Ok(result) => result,
+        Err(_) => Err(AZ_TASK_ERROR.to_string()),
+    }
+}
+
+#[tauri::command]
+pub async fn azure_secret_set_attributes(
+    vault: String,
+    name: String,
+    subscription: Option<String>,
+    tags: Option<BTreeMap<String, String>>,
+) -> CommandResult<()> {
+    match tauri::async_runtime::spawn_blocking(move || {
+        let tags = tags.unwrap_or_default();
+        secret_set_attributes(&vault, &name, subscription.as_deref(), &tags)
     })
     .await
     {
@@ -472,8 +635,17 @@ mod tests {
     }
 
     #[test]
-    fn parsea_secretos_con_atributos() {
-        let json = r#"[{"name":"s1","attributes":{"enabled":true},"contentType":"text/plain"},{"name":"s2","attributes":{"enabled":false}},{"name":"s3"}]"#;
+    fn formatea_las_tags_como_pares_individuales() {
+        let mut tags = BTreeMap::new();
+        tags.insert("env".to_string(), "prod".to_string());
+        tags.insert("owner".to_string(), "hiko".to_string());
+        assert_eq!(format_tags(&tags), vec!["env=prod", "owner=hiko"]);
+        assert!(format_tags(&BTreeMap::new()).is_empty());
+    }
+
+    #[test]
+    fn parsea_secretos_con_atributos_tags_y_fecha() {
+        let json = r#"[{"name":"s1","attributes":{"enabled":true,"updated":"2024-06-07T03:49:43+00:00"},"contentType":"text/plain","tags":{"env":"prod"},"id":"https://kv.vault.azure.net/secrets/s1"},{"name":"s2","attributes":{"enabled":false}},{"name":"s3"}]"#;
         let secrets = parse_secrets(json).expect("secrets");
         assert_eq!(secrets.len(), 3);
         assert!(secrets[0].enabled);
@@ -483,24 +655,46 @@ mod tests {
             "atributos ausentes ⇒ habilitado por defecto"
         );
         assert_eq!(secrets[0].content_type.as_deref(), Some("text/plain"));
+        assert_eq!(secrets[0].tags.get("env").map(String::as_str), Some("prod"));
+        assert_eq!(
+            secrets[0].updated.as_deref(),
+            Some("2024-06-07T03:49:43+00:00")
+        );
+        assert_eq!(
+            secrets[0].secret_id.as_deref(),
+            Some("https://kv.vault.azure.net/secrets/s1")
+        );
+        assert!(secrets[1].tags.is_empty());
+        assert!(secrets[1].updated.is_none());
     }
 
     #[test]
-    fn extrae_el_valor_del_secreto_sin_revelarlo_en_errores() {
+    fn extrae_el_valor_y_las_tags_del_secreto_sin_revelar_errores() {
+        let detail = parse_secret_detail(
+            r#"{"name":"s","value":"abc123","contentType":"text/plain","tags":{"env":"prod"},"id":"https://kv.vault.azure.net/secrets/s1/v1","attributes":{"created":"2024-01-01T00:00:00+00:00","updated":"2024-06-01T00:00:00+00:00","notBefore":"2024-02-01T00:00:00+00:00","expires":null}}"#,
+        )
+        .expect("detalle");
+        assert_eq!(detail.value, "abc123");
+        assert_eq!(detail.tags.get("env").map(String::as_str), Some("prod"));
+        assert_eq!(detail.content_type.as_deref(), Some("text/plain"));
         assert_eq!(
-            parse_secret_value(r#"{"name":"s","value":"abc123"}"#).expect("valor"),
-            "abc123"
+            detail.identifier.as_deref(),
+            Some("https://kv.vault.azure.net/secrets/s1/v1")
         );
-        let error = parse_secret_value(r#"{"value":"SECRETO-NO-DEBE-FILTRAR"}extra"#).unwrap_err();
+        assert!(detail.created.is_some());
+        assert!(detail.updated.is_some());
+        assert!(detail.activation_at.is_some());
+        assert!(detail.expires_at.is_none());
+        let error = parse_secret_detail(r#"{"value":"SECRETO-NO-DEBE-FILTRAR"}extra"#).unwrap_err();
         assert!(!error.contains("SECRETO-NO-DEBE-FILTRAR"));
-        assert!(parse_secret_value(r#"{"name":"s"}"#).is_err());
+        assert!(parse_secret_detail(r#"{"name":"s"}"#).is_err());
     }
 
     #[test]
     fn rechaza_escritura_sin_vault_nombre_o_valor() {
-        assert!(secret_set("", "n", "v", None).is_err());
-        assert!(secret_set("kv", "  ", "v", None).is_err());
-        assert!(secret_set("kv", "n", "", None).is_err());
+        assert!(secret_set("", "n", "v", None, None).is_err());
+        assert!(secret_set("kv", "  ", "v", None, None).is_err());
+        assert!(secret_set("kv", "n", "", None, None).is_err());
     }
 
     #[test]

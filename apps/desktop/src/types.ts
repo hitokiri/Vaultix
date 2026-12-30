@@ -56,6 +56,17 @@ export interface Template {
   sections: TemplateSection[];
 }
 
+export interface AzureUploadOutcome {
+  error: string | null;
+  fields: Record<string, string>;
+}
+
+export interface AzurePullOutcome {
+  error: string | null;
+  changed: string[];
+  fields: Record<string, string>;
+}
+
 export interface VaultEntry {
   id: string;
   templateId: string;

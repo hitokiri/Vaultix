@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type ChangeEvent, type ReactNode } from "
 import {
   ArrowDown,
   ArrowUp,
+  Check,
+  Copy,
   Eye,
   EyeOff,
   Lock,
@@ -11,7 +13,15 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { FieldDef, FieldKind, Template, VaultEntry } from "../types";
+import type {
+  AzurePullOutcome,
+  AzureUploadOutcome,
+  FieldDef,
+  FieldKind,
+  Template,
+  VaultEntry,
+} from "../types";
+import { copyValue } from "./FieldValue";
 import { getTemplate, getTemplateFields } from "../data/templates";
 import { fieldKindLabel, maskSecret } from "../lib/format";
 import { slugify, uniqueKey } from "../lib/id";
@@ -24,6 +34,8 @@ import {
 import { GeneratorSettings } from "./GeneratorSettings";
 import { useI18n } from "../lib/i18n";
 import { detectTemplateId } from "../lib/vaultMapping";
+import { azureSubscriptions, azureVaultsList } from "../lib/tauri";
+import type { AzureSubscription, AzureVault } from "../lib/tauri";
 
 interface EntryEditProps {
   entry: VaultEntry;
@@ -32,6 +44,10 @@ interface EntryEditProps {
   onSave: (entry: VaultEntry) => void | Promise<void>;
   onCancel: () => void;
   onDelete: () => void;
+  onAzureUpload?: (entry: VaultEntry, subscription: string | null) => Promise<AzureUploadOutcome>;
+  onAzurePull?: (entry: VaultEntry, subscription: string | null) => Promise<AzurePullOutcome>;
+  onCopy?: (label: string, value: string) => void;
+  copiedKey?: string | null;
 }
 
 const CUSTOM_FIELD_KINDS: FieldKind[] = [
@@ -96,8 +112,10 @@ interface FieldInputProps {
   value: string;
   suggest?: string[];
   revealed: boolean;
+  copied?: boolean;
   onToggleReveal: () => void;
   onChange: (value: string) => void;
+  onCopy?: (label: string, value: string) => void;
   onGenerate?: () => void;
   generatorSettings?: ReactNode;
   custom?: boolean;
@@ -113,8 +131,10 @@ function FieldInput({
   value,
   suggest,
   revealed,
+  copied = false,
   onToggleReveal,
   onChange,
+  onCopy,
   onGenerate,
   generatorSettings,
   custom,
@@ -174,6 +194,17 @@ function FieldInput({
               aria-label={revealed ? t("Ocultar {label}", { label }) : t("Revelar {label}", { label })}
             >
               {revealed ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
+          ) : null}
+          {value && (field.copyable || secret) && onCopy ? (
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => onCopy(field.label, copyValue(field, value))}
+              aria-label={t("Copiar {label}", { label })}
+              title={t("Copiar")}
+            >
+              {copied ? <Check size={15} /> : <Copy size={15} />}
             </button>
           ) : null}
           {custom ? (
@@ -260,7 +291,18 @@ function FieldInput({
   );
 }
 
-export function EntryEdit({ entry, templates, suggestions, onSave, onCancel, onDelete }: EntryEditProps) {
+export function EntryEdit({
+  entry,
+  templates,
+  suggestions,
+  onSave,
+  onCancel,
+  onDelete,
+  onAzureUpload,
+  onAzurePull,
+  onCopy,
+  copiedKey,
+}: EntryEditProps) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<VaultEntry>(() => cloneEntry(entry));
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
@@ -271,6 +313,131 @@ export function EntryEdit({ entry, templates, suggestions, onSave, onCancel, onD
   const [newValue, setNewValue] = useState("");
   const [addError, setAddError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [azSubs, setAzSubs] = useState<AzureSubscription[]>([]);
+  const [azSubId, setAzSubId] = useState<string | null>(null);
+  const [azVaults, setAzVaults] = useState<AzureVault[]>([]);
+  const [azVaultsLoading, setAzVaultsLoading] = useState(false);
+  const [azVaultQuery, setAzVaultQuery] = useState("");
+  const [azVaultOpen, setAzVaultOpen] = useState(false);
+  const [azError, setAzError] = useState<string | null>(null);
+  const [azInfo, setAzInfo] = useState<string | null>(null);
+  const [azureBusy, setAzureBusy] = useState(false);
+
+  useEffect(() => {
+    if (draft.templateId !== "azkv") {
+      return;
+    }
+    let cancelled = false;
+    setAzVaultsLoading(true);
+    azureSubscriptions()
+      .then(async (list) => {
+        if (cancelled) {
+          return;
+        }
+        setAzSubs(list);
+        const selected = list.find((sub) => sub.isDefault) ?? list[0] ?? null;
+        setAzSubId(selected?.id ?? null);
+        const vaultList = selected ? await azureVaultsList(selected.id) : [];
+        if (!cancelled) {
+          setAzVaults(vaultList);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setAzError(error instanceof Error ? error.message : String(error));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setAzVaultsLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [draft.templateId]);
+
+  async function uploadToAzure() {
+    if (!onAzureUpload) {
+      return;
+    }
+    const vault = (draft.fields["kvVault"] ?? "").trim();
+    const value = draft.fields["kvValue"] ?? "";
+    if (!vault || !value) {
+      setAzError(t("El secreto de Azure necesita el campo Key Vault y el valor."));
+      return;
+    }
+    const tags: Record<string, string> = {};
+    for (const line of (draft.fields["kvTags"] ?? "").split("\n")) {
+      const trimmedLine = line.trim();
+      if (!trimmedLine) {
+        continue;
+      }
+      const separator = trimmedLine.indexOf(":");
+      const name = separator === -1 ? trimmedLine : trimmedLine.slice(0, separator).trim();
+      const tagValue = separator === -1 ? "" : trimmedLine.slice(separator + 1).trim();
+      if (/\s/.test(name) || /\s/.test(tagValue)) {
+        setAzError(t("Las etiquetas no pueden contener espacios."));
+        return;
+      }
+      tags[name] = tagValue;
+    }
+    setAzureBusy(true);
+    setAzError(null);
+    try {
+      const outcome = await onAzureUpload(draft, azSubId);
+      setAzError(outcome.error);
+      if (Object.keys(outcome.fields).length > 0) {
+        setDraft((current) => ({ ...current, fields: { ...current.fields, ...outcome.fields } }));
+      }
+    } catch (error: unknown) {
+      setAzError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setAzureBusy(false);
+    }
+  }
+
+  async function pullFromAzure() {
+    if (!onAzurePull) {
+      return;
+    }
+    setAzureBusy(true);
+    setAzError(null);
+    setAzInfo(null);
+    try {
+      const outcome = await onAzurePull(draft, azSubId);
+      if (outcome.error) {
+        setAzError(outcome.error);
+        return;
+      }
+      if (outcome.changed.length === 0) {
+        setAzInfo(t("El secreto coincide con Azure."));
+        return;
+      }
+      setDraft((current) => ({ ...current, fields: { ...current.fields, ...outcome.fields } }));
+      setAzInfo(
+        t("Azure difiere de la entrada local; campos actualizados: {fields}.", {
+          fields: outcome.changed.join(", "),
+        }),
+      );
+    } catch (error: unknown) {
+      setAzError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setAzureBusy(false);
+    }
+  }
+
+  async function changeAzureSubscription(id: string) {
+    setAzSubId(id);
+    setAzVaultsLoading(true);
+    try {
+      setAzVaults(await azureVaultsList(id));
+    } catch (error: unknown) {
+      setAzError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setAzVaultsLoading(false);
+    }
+  }
   const [generatorOptions, setGeneratorOptions] = useState<GeneratorOptions>(readGeneratorOptions);
 
   useEffect(() => {
@@ -425,6 +592,123 @@ export function EntryEdit({ entry, templates, suggestions, onSave, onCancel, onD
           </select>
         </div>
 
+        {draft.templateId === "azkv" ? (
+          <section className="edit-section">
+            <h3 className="section-title">{t("Azure Key Vault")}</h3>
+            {azInfo ? (
+              <p className="modal-hint azure-notice azure-notice-info" role="status">
+                {azInfo}
+              </p>
+            ) : null}
+            {azError ? (
+              <p className="modal-hint azure-notice azure-notice-error" role="alert">
+                {azError}
+              </p>
+            ) : null}
+            {azSubs.length > 0 ? (
+              <div className="edit-field field-full">
+                <label htmlFor="entry-az-sub" className="edit-label">
+                  {t("Suscripción")}
+                </label>
+                <select
+                  id="entry-az-sub"
+                  className="text-input settings-select"
+                  value={azSubId ?? ""}
+                  disabled={azVaultsLoading}
+                  onChange={(event) => void changeAzureSubscription(event.target.value)}
+                >
+                  {azSubs.map((sub) => (
+                    <option value={sub.id} key={sub.id}>
+                      {sub.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+            <div className="azure-combobox edit-field field-full">
+              <input
+                className="text-input"
+                type="text"
+                value={azVaultOpen ? azVaultQuery : draft.fields["kvVault"] ?? ""}
+                placeholder={t("Buscar Key Vault…")}
+                aria-label={t("Key Vault de destino")}
+                autoComplete="off"
+                disabled={azVaultsLoading}
+                onChange={(event) => {
+                  setAzVaultQuery(event.target.value);
+                  setAzVaultOpen(true);
+                }}
+                onFocus={() => setAzVaultOpen(true)}
+                onBlur={() => setAzVaultOpen(false)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    setAzVaultOpen(false);
+                    setAzVaultQuery("");
+                  }
+                }}
+              />
+              {azVaultOpen ? (
+                <ul className="azure-combobox-list">
+                  {azVaults
+                    .filter((vault) =>
+                      azVaultQuery.trim() === ""
+                        ? true
+                        : vault.name.toLowerCase().includes(azVaultQuery.trim().toLowerCase()),
+                    )
+                    .slice(0, 50)
+                    .map((vault) => (
+                      <li
+                        key={vault.name}
+                        role="option"
+                        aria-selected={vault.name === (draft.fields["kvVault"] ?? "")}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setDraft((current) => ({
+                            ...current,
+                            fields: {
+                              ...current.fields,
+                              kvVault: vault.name,
+                              ...(azSubId ? { kvSubscriptionId: azSubId } : {}),
+                            },
+                          }));
+                          setAzVaultQuery("");
+                          setAzVaultOpen(false);
+                        }}
+                      >
+                        {vault.name}
+                      </li>
+                    ))}
+                </ul>
+              ) : null}
+            </div>
+            <p className="modal-hint">
+              {t(
+                "Elegí la suscripción y el Key Vault de destino; el nombre queda en el campo Key Vault de la entrada. Si solo cambiaste las etiquetas, se actualizan en la versión actual sin crear una nueva.",
+              )}
+            </p>
+            <div className="edit-field field-full">
+              <div className="azure-actions">
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={azureBusy}
+                  onClick={() => void uploadToAzure()}
+                >
+                  {t("Subir a Azure Key Vault")}
+                </button>
+                <button
+                  type="button"
+                  className="ghost-button"
+                  disabled={azureBusy}
+                  onClick={() => void pullFromAzure()}
+                >
+                  {t("Comparar y actualizar desde Azure")}
+                </button>
+              </div>
+            </div>
+          </section>
+        ) : null}
+
         {activeTemplate.sections.map((section) => (
           <section className="edit-section" key={section.title}>
             <h3 className="section-title">{t(section.title)}</h3>
@@ -436,6 +720,8 @@ export function EntryEdit({ entry, templates, suggestions, onSave, onCancel, onD
                   value={draft.fields[field.key] ?? ""}
                   suggest={suggestions?.[field.key]}
                   revealed={revealed.has(field.key)}
+                  copied={copiedKey === field.label}
+                  onCopy={onCopy}
                   onToggleReveal={() => toggleReveal(field.key)}
                   onChange={(value) => setValue(field.key, value)}
                   onGenerate={field.generator ? () => setValue(field.key, generatePassword(generatorOptions)) : undefined}
@@ -468,6 +754,8 @@ export function EntryEdit({ entry, templates, suggestions, onSave, onCancel, onD
                   value={draft.fields[field.key] ?? ""}
                   suggest={suggestions?.[field.key]}
                   revealed={revealed.has(field.key)}
+                  copied={copiedKey === field.label}
+                  onCopy={onCopy}
                   onToggleReveal={() => toggleReveal(field.key)}
                   onChange={(value) => setValue(field.key, value)}
                   onGenerate={

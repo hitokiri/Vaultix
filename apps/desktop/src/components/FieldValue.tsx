@@ -27,7 +27,7 @@ function isSecretField(field: FieldDef): boolean {
   return Boolean(field.sensitive) || SECRET_KINDS.has(field.kind);
 }
 
-function copyValue(field: FieldDef, value: string): string {
+export function copyValue(field: FieldDef, value: string): string {
   if (field.kind === "totp") return mockTotpCode(value);
   if (field.kind === "cardNumber") return value.replace(/\D/g, "");
   return value;

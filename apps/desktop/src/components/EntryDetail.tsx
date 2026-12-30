@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { Pencil, Star, Clock } from "lucide-react";
-import type { Template, VaultEntry, FieldDef } from "../types";
+import type {
+  AzurePullOutcome,
+  AzureUploadOutcome,
+  Template,
+  VaultEntry,
+  FieldDef,
+} from "../types";
 import { CATEGORIES } from "../data/templates";
 import { formatRelativeDate, getExpiryInfo } from "../lib/format";
 import { useI18n } from "../lib/i18n";
@@ -21,6 +27,11 @@ interface EntryDetailProps {
   onDelete: (id: string) => void;
   onToggleFavorite: (id: string) => void;
   onConnectWifi?: (entry: VaultEntry) => Promise<string | null>;
+  onAzureUpload?: (
+    entry: VaultEntry,
+    subscription: string | null,
+  ) => Promise<AzureUploadOutcome>;
+  onAzurePull?: (entry: VaultEntry, subscription: string | null) => Promise<AzurePullOutcome>;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
   hideTotp?: boolean;
@@ -39,6 +50,8 @@ export function EntryDetail({
   onDelete,
   onToggleFavorite,
   onConnectWifi,
+  onAzureUpload,
+  onAzurePull,
   editing,
   onEditingChange,
   hideTotp = false,
@@ -74,6 +87,10 @@ export function EntryDetail({
         }}
         onCancel={() => onEditingChange(false)}
         onDelete={() => onDelete(entry.id)}
+        onAzureUpload={onAzureUpload}
+        onAzurePull={onAzurePull}
+        onCopy={onCopy}
+        copiedKey={copiedKey}
       />
     );
   }

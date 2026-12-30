@@ -2,10 +2,21 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { BookOpen, Cloud, Languages, Lock, Moon, RefreshCw, Search, Settings as SettingsIcon, Sun, X } from "lucide-react";
-import type { CategoryId, Template, VaultData, VaultEntry } from "./types";
+import type {
+  AzurePullOutcome,
+  AzureUploadOutcome,
+  CategoryId,
+  Template,
+  VaultData,
+  VaultEntry,
+} from "./types";
+import { formatAzureTags, stripFileEncodingTags } from "./lib/format";
 import { BUILTIN_TEMPLATES, CATEGORIES, getAllFields, getTemplate } from "./data/templates";
 import { createEntry } from "./data/mockVault";
 import {
+  azureSecretGet,
+  azureSecretSet,
+  azureSecretSetAttributes,
   customTemplatesList,
   customTemplatesSave,
   entriesList,
@@ -32,9 +43,16 @@ import {
   vaultReload,
   wifiConnect,
 } from "./lib/tauri";
-import type { PasskeyDiagnoseDone, PasskeyDone, PasskeyInfo, RpcEntry } from "./lib/tauri";
+import type {
+  AzureSecretDetail,
+  PasskeyDiagnoseDone,
+  PasskeyDone,
+  PasskeyInfo,
+  RpcEntry,
+} from "./lib/tauri";
 import { PASSKEY_DIAGNOSE_EVENT, PASSKEY_ENROLL_EVENT, PASSKEY_UNLOCK_EVENT } from "./lib/tauri";
 import { entryToWrites, mapRpcEntry, mapRpcEntries } from "./lib/vaultMapping";
+import { withConditionalAccessHint } from "./lib/azureErrors";
 import { checkForUpdate, installUpdate, openReleasePage, restartApp } from "./lib/updater";
 import type { Update, UpdateProgress } from "./lib/updater";
 import { useI18n } from "./lib/i18n";
@@ -392,6 +410,24 @@ export default function App() {
     }
   }
 
+  /** Refresca la lista tras actualizar entradas desde Azure Key Vault. */
+  async function handleAzureUpdated(count: number) {
+    try {
+      const entries = await entriesList();
+      setVault((current) => ({ ...current, entries: mapRpcEntries(entries) }));
+      setSelectedId((current) =>
+        entries.some((entry) => entry.id === current) ? current : entries[0]?.id ?? null,
+      );
+      showToast(
+        count === 1
+          ? t("1 entrada actualizada desde Azure Key Vault.")
+          : t("{count} entradas actualizadas desde Azure Key Vault.", { count }),
+      );
+    } catch (error) {
+      showToast(errorMessage(error), "info");
+    }
+  }
+
   const fieldSuggestions = useMemo(
     () => buildSuggestions(vault.entries, vault.templates),
     [vault.entries, vault.templates],
@@ -496,6 +532,187 @@ export default function App() {
       : selectedCategory === "favorites"
         ? "Favoritos"
         : CATEGORIES.find((category) => category.id === selectedCategory)?.label ?? "Entradas";
+
+  function tagLinesToKey(text: string): string {
+    const pairs: string[] = [];
+    for (const line of text.split("\n")) {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        continue;
+      }
+      const separator = trimmed.indexOf(":");
+      const name = (separator === -1 ? trimmed : trimmed.slice(0, separator)).trim();
+      const value = (separator === -1 ? "" : trimmed.slice(separator + 1)).trim();
+      // Aquí NO se filtra `file-encoding`: una entrada vieja que todavía lo
+      // traiga debe marcarse como distinta para que el pull la saneé.
+      pairs.push(`${name}=${value}`);
+    }
+    return pairs.sort().join("|");
+  }
+
+  function tagsToKey(tags: Record<string, string>): string {
+    return Object.entries(tags)
+      .filter(([name]) => name !== "file-encoding")
+      .map(([name, value]) => `${name}=${value}`)
+      .sort()
+      .join("|");
+  }
+
+  async function handleAzurePull(
+    entry: VaultEntry,
+    selectedSubscription?: string | null,
+  ): Promise<AzurePullOutcome> {
+    const vault = (entry.fields["kvVault"] ?? "").trim();
+    if (!vault) {
+      return { error: t("Elegí un Key Vault de destino."), changed: [], fields: {} };
+    }
+    const subscription = selectedSubscription || entry.fields["kvSubscriptionId"] || null;
+    try {
+      const detail = await azureSecretGet(vault, entry.title, subscription);
+      const changed: string[] = [];
+      const fields: Record<string, string> = {};
+      const track = (label: string, local: string, cloud: string, key: string) => {
+        if (local !== cloud) {
+          changed.push(label);
+          fields[key] = cloud;
+        }
+      };
+      track(t("Valor del secreto"), entry.fields["kvValue"] ?? "", detail.value, "kvValue");
+      if (tagLinesToKey(entry.fields["kvTags"] ?? "") !== tagsToKey(detail.tags)) {
+        changed.push(t("Tags"));
+        fields.kvTags = formatAzureTags(detail.tags);
+      }
+      track(
+        t("Content type"),
+        entry.fields["kvContentType"] ?? "",
+        detail.contentType ?? "",
+        "kvContentType",
+      );
+      track(
+        t("Identificador"),
+        entry.fields["kvIdentifier"] ?? "",
+        detail.identifier ?? "",
+        "kvIdentifier",
+      );
+      track(t("Creado"), entry.fields["kvCreated"] ?? "", detail.created ?? "", "kvCreated");
+      track(t("Actualizado"), entry.fields["kvUpdated"] ?? "", detail.updated ?? "", "kvUpdated");
+      track(
+        t("Activo desde"),
+        entry.fields["kvActivationAt"] ?? "",
+        detail.activationAt ?? "",
+        "kvActivationAt",
+      );
+      track(t("Expira"), entry.fields["kvExpiresAt"] ?? "", detail.expiresAt ?? "", "kvExpiresAt");
+      return { error: null, changed, fields };
+    } catch (error) {
+      return {
+        error: error instanceof Error ? error.message : String(error),
+        changed: [],
+        fields: {},
+      };
+    }
+  }
+
+  async function handleAzureUpload(
+    entry: VaultEntry,
+    selectedSubscription?: string | null,
+  ): Promise<AzureUploadOutcome> {
+    const vault = (entry.fields["kvVault"] ?? "").trim();
+    const value = entry.fields["kvValue"] ?? "";
+    if (!vault || !value) {
+      return {
+        error: t("El secreto de Azure necesita el campo Key Vault y el valor."),
+        fields: {},
+      };
+    }
+    const tags: Record<string, string> = {};
+    for (const line of (entry.fields["kvTags"] ?? "").split("\n")) {
+      const trimmedLine = line.trim();
+      if (!trimmedLine) {
+        continue;
+      }
+      const separator = trimmedLine.indexOf(":");
+      const name = separator === -1 ? trimmedLine : trimmedLine.slice(0, separator).trim();
+      const tagValue = separator === -1 ? "" : trimmedLine.slice(separator + 1).trim();
+      // `file-encoding` lo stampa el CLI az en todo `secret set --file` y no se
+      // puede evitar: Vaultix no la gestiona, así que se ignora en todas las
+      // direcciones (lectura, comparación y escritura) y se borra tras escribir.
+      if (name === "file-encoding") {
+        continue;
+      }
+      if (/\s/.test(name) || /\s/.test(tagValue)) {
+        return { error: t("Las etiquetas no pueden contener espacios."), fields: {} };
+      }
+      tags[name] = tagValue;
+    }
+    const subscription = selectedSubscription || entry.fields["kvSubscriptionId"] || null;
+    try {
+      let cloud: AzureSecretDetail | null = null;
+      try {
+        cloud = await azureSecretGet(vault, entry.title, subscription);
+      } catch {
+        // Sin lectura previa se asume valor nuevo: se escribe una versión nueva.
+      }
+      if (cloud && cloud.value === value) {
+        // Solo cambiaron las tags: se actualizan en la versión actual (sin
+        // crear una nueva) fusionándolas con las que ya existen en la cloud,
+        // descartando el `file-encoding` que stampó az.
+        const cloudTags: Record<string, string> = {};
+        for (const [tagName, tagValue] of Object.entries(cloud.tags)) {
+          if (tagName !== "file-encoding") {
+            cloudTags[tagName] = tagValue;
+          }
+        }
+        const merged: Record<string, string> = { ...cloudTags, ...tags };
+        const sameTags =
+          Object.keys(merged).length === Object.keys(cloud.tags).length &&
+          Object.entries(merged).every(([name, val]) => cloud!.tags[name] === val);
+        if (sameTags) {
+          showToast(t("El secreto ya está sincronizado con Azure."));
+          return { error: null, fields: {} };
+        }
+        await azureSecretSetAttributes(vault, entry.title, subscription, merged);
+        showToast(
+          t("Etiquetas actualizadas en la versión actual de «{vault}».", { vault }),
+        );
+      } else {
+        await azureSecretSet(vault, entry.title, value, subscription, tags);
+        showToast(t("Secreto «{name}» escrito en «{vault}».", { name: entry.title, vault }));
+        // az agrega `file-encoding` en todo `secret set --file`: se quita en
+        // seguida para que la versión nueva quede solo con las tags de la entrada.
+        try {
+          await azureSecretSetAttributes(vault, entry.title, subscription, tags);
+        } catch {
+          // Best-effort: el secreto ya quedó escrito.
+        }
+      }
+      const fields: Record<string, string> = {};
+      try {
+        const detail = await azureSecretGet(vault, entry.title, subscription);
+        if (detail.identifier) fields.kvIdentifier = detail.identifier;
+        if (detail.contentType) fields.kvContentType = detail.contentType;
+        if (detail.created) fields.kvCreated = detail.created;
+        if (detail.updated) fields.kvUpdated = detail.updated;
+        if (detail.activationAt) fields.kvActivationAt = detail.activationAt;
+        if (detail.expiresAt) fields.kvExpiresAt = detail.expiresAt;
+        fields.kvTags = formatAzureTags(detail.tags);
+      } catch {
+        // Los metadatos son un extra: si fallan, la subida ya quedó hecha.
+      }
+      return { error: null, fields };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return {
+        error: withConditionalAccessHint(
+          message,
+          t(
+            "Pista: tu organización bloqueó la emisión del token por Acceso Condicional; volvé a iniciar sesión en Azure (Ajustes → Azure Key Vault) o pedí a tu administrador revisar la política.",
+          ),
+        ),
+        fields: {},
+      };
+    }
+  }
 
   function showToast(message: string, tone: "success" | "info" = "success") {
     setToast({ id: Date.now(), message, tone });
@@ -706,7 +923,16 @@ export default function App() {
   }
 
   async function handleSaveEntry(updated: VaultEntry) {
-    const rpc = await realUpdate(updated.id, updated);
+    // Sanear entradas viejas: el `file-encoding` que stampó az no debe
+    // quedar persistido en el KDBX (mobile lo leería tal cual).
+    const cleanedTags = updated.fields["kvTags"]
+      ? stripFileEncodingTags(updated.fields["kvTags"])
+      : null;
+    const sanitized: VaultEntry =
+      cleanedTags !== null && cleanedTags !== updated.fields["kvTags"]
+        ? { ...updated, fields: { ...updated.fields, kvTags: cleanedTags } }
+        : updated;
+    const rpc = await realUpdate(sanitized.id, sanitized);
     if (!rpc) return;
     replaceEntry(mapRpcEntry(rpc, vault.templates));
     setSelectedId(updated.id);
@@ -887,6 +1113,7 @@ export default function App() {
     return (
       <LockScreen
         vaultName={vault.name}
+        appVersion={appVersion}
         onUnlock={() => setLocked(false)}
         onRealUnlock={handleRealUnlock}
         onPasskeyUnlock={handlePasskeyUnlock}
@@ -1040,6 +1267,8 @@ export default function App() {
                 onDelete={handleDeleteEntry}
                 onToggleFavorite={handleToggleFavorite}
                 onConnectWifi={handleConnectWifi}
+                onAzureUpload={handleAzureUpload}
+                onAzurePull={handleAzurePull}
                 editing={entryEditing}
                 onEditingChange={setEntryEditing}
               />
@@ -1090,7 +1319,9 @@ export default function App() {
           onRevokePasskey={(credentialId) => void handleRevokePasskey(credentialId)}
           onDiagnosePasskey={() => void handleDiagnosePasskey()}
           templates={vault.templates}
+          entries={vault.entries}
           onAzureImported={(count) => void handleAzureImported(count)}
+          onAzureUpdated={(count) => void handleAzureUpdated(count)}
         />
       ) : null}
 

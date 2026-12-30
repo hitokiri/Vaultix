@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Activity, Fingerprint, KeyRound, Trash2, X } from "lucide-react";
 import { AzurePanel } from "./AzurePanel";
-import type { Template } from "../types";
+import type { Template, VaultEntry } from "../types";
 import { sshAgentStart, sshAgentStatus, sshAgentStop, type AgentStatus } from "../lib/tauri";
 import type { PasskeyInfo } from "../lib/tauri";
 import { useI18n, type Language } from "../lib/i18n";
@@ -77,7 +77,9 @@ interface SettingsModalProps {
   onRevokePasskey: (credentialId: string) => void;
   onDiagnosePasskey: () => void;
   templates: Template[];
+  entries: VaultEntry[];
   onAzureImported: (count: number) => void;
+  onAzureUpdated: (count: number) => void;
 }
 
 export function SettingsModal({
@@ -93,7 +95,9 @@ export function SettingsModal({
   onRevokePasskey,
   onDiagnosePasskey,
   templates,
+  entries,
   onAzureImported,
+  onAzureUpdated,
 }: SettingsModalProps) {
   const { t, lang, setLanguage } = useI18n();
   const { theme, setTheme } = useTheme();
@@ -979,7 +983,12 @@ export function SettingsModal({
           ) : null}
 
           {tab === "azure" ? (
-            <AzurePanel templates={templates} onImported={onAzureImported} />
+            <AzurePanel
+              templates={templates}
+              entries={entries}
+              onImported={onAzureImported}
+              onUpdated={onAzureUpdated}
+            />
           ) : null}
         </div>
 

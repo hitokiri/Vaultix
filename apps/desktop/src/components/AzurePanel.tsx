@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronRight, LogOut, RefreshCw, Search, X } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { getTemplate } from "../data/templates";
 import { entryToWrites } from "../lib/vaultMapping";
 import {
   azureLogin,
+  azureLogout,
   azureSecretGet,
-  azureSecretSet,
+
   azureSecretsList,
   azureStatus,
   azureSubscriptions,
   azureVaultsList,
   entryCreate,
+  entryUpdate,
   openExternalUrl,
 } from "../lib/tauri";
 import type {
+  AzureSecretDetail,
   AzureSecretMeta,
   AzureStatus,
   AzureSubscription,
@@ -29,29 +32,52 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Construye el payload de entrada para un secreto de Key Vault importado. */
+/** Formatea las etiquetas del KV como texto multilínea «nombre: valor». */
+function formatKvTags(tags: Record<string, string>): string {
+  return Object.entries(tags)
+    .map(([name, value]) => (value ? `${name}: ${value}` : name))
+    .join("\n");
+}
+
+/** Etiquetas del KV como tags de la entrada (además del campo visible). */
+function kvTagList(tags: Record<string, string>): string[] {
+  return Object.entries(tags).map(([name, value]) => (value ? `${name}: ${value}` : name));
+}
+
+/** Construye el payload de entrada (plantilla azkv) para un secreto de Key Vault. */
 function secretWrites(
   templates: Template[],
   vaultName: string,
   secretName: string,
-  value: string,
+  detail: AzureSecretDetail,
 ): EntryWrites {
+  const fields: Record<string, string> = { kvValue: detail.value, kvVault: vaultName };
+  if (detail.identifier) fields.kvIdentifier = detail.identifier;
+  if (detail.contentType) fields.kvContentType = detail.contentType;
+  const tagText = formatKvTags(detail.tags);
+  if (tagText) fields.kvTags = tagText;
+  if (detail.created) fields.kvCreated = detail.created;
+  if (detail.updated) fields.kvUpdated = detail.updated;
+  if (detail.activationAt) fields.kvActivationAt = detail.activationAt;
+  if (detail.expiresAt) fields.kvExpiresAt = detail.expiresAt;
   const draft: VaultEntry = {
     id: "",
-    templateId: "api-key",
+    templateId: "azkv",
     title: secretName,
-    tags: ["azure"],
+    tags: [...new Set(["azure", ...kvTagList(detail.tags)])],
     favorite: false,
-    fields: { service: vaultName, secret: value },
+    fields,
     extraFields: [],
     updatedAt: new Date().toISOString(),
   };
-  return entryToWrites(draft, getTemplate(templates, "api-key"));
+  return entryToWrites(draft, getTemplate(templates, "azkv"));
 }
 
 interface AzurePanelProps {
   templates: Template[];
+  entries: VaultEntry[];
   onImported: (count: number) => void;
+  onUpdated: (count: number) => void;
 }
 
 interface Notice {
@@ -59,7 +85,7 @@ interface Notice {
   text: string;
 }
 
-export function AzurePanel({ templates, onImported }: AzurePanelProps) {
+export function AzurePanel({ templates, entries, onImported, onUpdated }: AzurePanelProps) {
   const { t } = useI18n();
   const [status, setStatus] = useState<AzureStatus | null>(null);
   const [subs, setSubs] = useState<AzureSubscription[]>([]);
@@ -72,9 +98,11 @@ export function AzurePanel({ templates, onImported }: AzurePanelProps) {
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [bulkRunning, setBulkRunning] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [writeVault, setWriteVault] = useState("");
-  const [writeName, setWriteName] = useState("");
-  const [writeValue, setWriteValue] = useState("");
+
+  const [search, setSearch] = useState("");
+  const [secretCache, setSecretCache] = useState<Record<string, AzureSecretMeta[]>>({});
+  const [secretFilter, setSecretFilter] = useState("");
+
   const cancelBulk = useRef(false);
 
   useEffect(() => {
@@ -99,6 +127,7 @@ export function AzurePanel({ templates, onImported }: AzurePanelProps) {
     setVaultsLoading(true);
     setExpanded(null);
     setSecrets([]);
+    setSecretCache({});
     try {
       const list = await azureSubscriptions();
       setSubs(list);
@@ -138,11 +167,40 @@ export function AzurePanel({ templates, onImported }: AzurePanelProps) {
     }
   }
 
+  async function handleLogout() {
+    setBusyLabel(t("Cerrando la sesión de Azure…"));
+    setNotice(null);
+    try {
+      const next = await azureLogout();
+      setStatus(next);
+      if (next.loggedIn) {
+        setNotice({ tone: "info", text: t("La sesión de Azure no se cerró.") });
+        return;
+      }
+      setSubs([]);
+      setSubId(null);
+      setVaults([]);
+      setExpanded(null);
+      setSecrets([]);
+      setSecretCache({});
+      setSearch("");
+      setNotice({
+        tone: "info",
+        text: t("Sesión de Azure cerrada. Iniciá sesión con la cuenta que quieras."),
+      });
+    } catch (error) {
+      setNotice({ tone: "error", text: errorMessage(error) });
+    } finally {
+      setBusyLabel(null);
+    }
+  }
+
   async function changeSubscription(id: string) {
     setSubId(id);
     setExpanded(null);
     setSecrets([]);
     setVaults([]);
+    setSecretCache({});
     setVaultsLoading(true);
     try {
       setVaults(await azureVaultsList(id));
@@ -154,16 +212,24 @@ export function AzurePanel({ templates, onImported }: AzurePanelProps) {
   }
 
   async function toggleVault(name: string) {
+    setSecretFilter("");
     if (expanded === name) {
       setExpanded(null);
       setSecrets([]);
       return;
     }
     setExpanded(name);
+    const cached = secretCache[name];
+    if (cached) {
+      setSecrets(cached);
+      return;
+    }
     setSecrets([]);
     setSecretsLoading(true);
     try {
-      setSecrets(await azureSecretsList(name, subId));
+      const list = await azureSecretsList(name, subId);
+      setSecrets(list);
+      setSecretCache((prev) => ({ ...prev, [name]: list }));
     } catch (error) {
       setNotice({ tone: "error", text: errorMessage(error) });
     } finally {
@@ -171,14 +237,44 @@ export function AzurePanel({ templates, onImported }: AzurePanelProps) {
     }
   }
 
+  /** Entrada ya importada de este secreto (azkv nuevo o api-key legado). */
+  function importedEntryFor(vaultName: string, secretName: string): VaultEntry | undefined {
+    return entries.find(
+      (entry) =>
+        entry.title === secretName &&
+        entry.tags.includes("azure") &&
+        (entry.fields.kvVault === vaultName || entry.fields.service === vaultName),
+    );
+  }
+
   async function importSecret(vaultName: string, secret: AzureSecretMeta) {
     setNotice(null);
     setBusyLabel(t("Importando «{name}»…", { name: secret.name }));
     try {
-      const value = await azureSecretGet(vaultName, secret.name, subId);
-      await entryCreate(secretWrites(templates, vaultName, secret.name, value));
+      const detail = await azureSecretGet(vaultName, secret.name, subId);
+      await entryCreate(secretWrites(templates, vaultName, secret.name, detail));
       onImported(1);
       setNotice({ tone: "info", text: t("Secreto «{name}» importado.", { name: secret.name }) });
+    } catch (error) {
+      setNotice({ tone: "error", text: errorMessage(error) });
+    } finally {
+      setBusyLabel(null);
+    }
+  }
+
+  async function updateSecret(vaultName: string, secret: AzureSecretMeta) {
+    const entry = importedEntryFor(vaultName, secret.name);
+    if (!entry) return;
+    setNotice(null);
+    setBusyLabel(t("Actualizando «{name}»…", { name: secret.name }));
+    try {
+      const detail = await azureSecretGet(vaultName, secret.name, subId);
+      await entryUpdate(entry.id, secretWrites(templates, vaultName, secret.name, detail));
+      onUpdated(1);
+      setNotice({
+        tone: "info",
+        text: t("Secreto «{name}» actualizado en la app.", { name: secret.name }),
+      });
     } catch (error) {
       setNotice({ tone: "error", text: errorMessage(error) });
     } finally {
@@ -191,18 +287,25 @@ export function AzurePanel({ templates, onImported }: AzurePanelProps) {
     setBulkRunning(true);
     setNotice(null);
     let done = 0;
+    let updated = 0;
     let failed = 0;
     try {
       for (const vaultName of vaultNames) {
         if (cancelBulk.current) break;
         let list = secrets;
         if (expanded !== vaultName) {
-          setBusyLabel(t("Listando secretos de «{vault}»…", { vault: vaultName }));
-          try {
-            list = await azureSecretsList(vaultName, subId);
-          } catch {
-            failed += 1;
-            continue;
+          const cached = secretCache[vaultName];
+          if (cached) {
+            list = cached;
+          } else {
+            setBusyLabel(t("Listando secretos de «{vault}»…", { vault: vaultName }));
+            try {
+              list = await azureSecretsList(vaultName, subId);
+              setSecretCache((prev) => ({ ...prev, [vaultName]: list }));
+            } catch {
+              failed += 1;
+              continue;
+            }
           }
         }
         const enabled = list.filter((secret) => secret.enabled);
@@ -211,14 +314,20 @@ export function AzurePanel({ templates, onImported }: AzurePanelProps) {
           setBusyLabel(
             t("Importando {vault}: {done}/{total}…", {
               vault: vaultName,
-              done: done + failed,
+              done: done + updated + failed,
               total: enabled.length,
             }),
           );
           try {
-            const value = await azureSecretGet(vaultName, secret.name, subId);
-            await entryCreate(secretWrites(templates, vaultName, secret.name, value));
-            done += 1;
+            const detail = await azureSecretGet(vaultName, secret.name, subId);
+            const existing = importedEntryFor(vaultName, secret.name);
+            if (existing) {
+              await entryUpdate(existing.id, secretWrites(templates, vaultName, secret.name, detail));
+              updated += 1;
+            } else {
+              await entryCreate(secretWrites(templates, vaultName, secret.name, detail));
+              done += 1;
+            }
           } catch {
             failed += 1;
           }
@@ -229,45 +338,101 @@ export function AzurePanel({ templates, onImported }: AzurePanelProps) {
       setBusyLabel(null);
     }
     if (done > 0) onImported(done);
-    if (failed > 0) {
-      setNotice({
-        tone: "error",
-        text: t("{done} secretos importados; {failed} fallaron.", { done, failed }),
-      });
-    } else if (done > 0) {
-      setNotice({ tone: "info", text: t("{done} secretos importados.", { done }) });
+    if (updated > 0) onUpdated(updated);
+    const parts: string[] = [];
+    if (done > 0) parts.push(t("{done} secretos importados.", { done }));
+    if (updated > 0) parts.push(t("{updated} secretos actualizados.", { updated }));
+    if (failed > 0) parts.push(t("{failed} fallaron.", { failed }));
+    if (parts.length > 0) {
+      setNotice({ tone: failed > 0 ? "error" : "info", text: parts.join(" ") });
     } else if (cancelBulk.current) {
       setNotice({ tone: "info", text: t("Importación cancelada.") });
     }
   }
 
-  async function createSecret() {
-    const vault = writeVault || expanded || vaults[0]?.name || "";
-    const name = writeName.trim();
-    if (!vault) {
-      setNotice({ tone: "error", text: t("Elegí un Key Vault de destino.") });
-      return;
-    }
-    if (!name || !writeValue) {
-      setNotice({ tone: "error", text: t("El secreto necesita nombre y valor.") });
-      return;
-    }
-    setBusyLabel(t("Creando el secreto…"));
+  async function searchSecretsEverywhere() {
+    const query = search.trim().toLowerCase();
+    if (query === "") return;
+    const pending = vaults.filter((vault) => secretCache[vault.name] === undefined);
+    if (pending.length === 0) return;
+    cancelBulk.current = false;
+    setBulkRunning(true);
     setNotice(null);
+    const cache: Record<string, AzureSecretMeta[]> = { ...secretCache };
+    const queue = [...pending];
+    let done = 0;
+    let failed = 0;
     try {
-      await azureSecretSet(vault, name, writeValue, subId);
-      setNotice({
-        tone: "info",
-        text: t("Secreto «{name}» creado en «{vault}».", { name, vault }),
-      });
-      setWriteName("");
-      setWriteValue("");
-    } catch (error) {
-      setNotice({ tone: "error", text: errorMessage(error) });
+      await Promise.all(
+        Array.from({ length: Math.min(4, queue.length) }, async () => {
+          while (queue.length > 0 && !cancelBulk.current) {
+            const vault = queue.shift() as AzureVault;
+            try {
+              cache[vault.name] = await azureSecretsList(vault.name, subId);
+            } catch {
+              failed += 1;
+            }
+            done += 1;
+            setBusyLabel(
+              t("Buscando secretos… {done}/{total}…", { done, total: pending.length }),
+            );
+          }
+        }),
+      );
     } finally {
+      setSecretCache(cache);
+      setBulkRunning(false);
       setBusyLabel(null);
     }
+    if (cancelBulk.current) {
+      setNotice({ tone: "info", text: t("Búsqueda cancelada.") });
+      return;
+    }
+    let matches = 0;
+    let vaultsWithMatches = 0;
+    for (const vault of vaults) {
+      const list = cache[vault.name];
+      if (!list) continue;
+      const count = list.filter((secret) => secret.name.toLowerCase().includes(query)).length;
+      if (count > 0) {
+        matches += count;
+        vaultsWithMatches += 1;
+      }
+    }
+    const base =
+      matches > 0
+        ? t("{matches} coincidencias en {vaults} vaults.", {
+            matches,
+            vaults: vaultsWithMatches,
+          })
+        : t("Sin coincidencias de secretos.");
+    setNotice({
+      tone: "info",
+      text:
+        failed > 0
+          ? `${base} ${t("{failed} vaults omitidos por error o permisos.", { failed })}`
+          : base,
+    });
   }
+
+  const query = search.trim().toLowerCase();
+  const pendingSearch = vaults.filter((vault) => secretCache[vault.name] === undefined).length;
+
+  function secretMatchesCount(name: string): number {
+    const list = secretCache[name] ?? (expanded === name ? secrets : undefined);
+    if (!list || query === "") return 0;
+    return list.filter((secret) => secret.name.toLowerCase().includes(query)).length;
+  }
+
+  const visibleVaults =
+    query === ""
+      ? vaults
+      : vaults.filter(
+          (vault) =>
+            expanded === vault.name ||
+            vault.name.toLowerCase().includes(query) ||
+            secretMatchesCount(vault.name) > 0,
+        );
 
   return (
     <div className="azure-panel">
@@ -300,7 +465,7 @@ export function AzurePanel({ templates, onImported }: AzurePanelProps) {
           <strong>{t("Sin sesión de Azure")}</strong>
           <p className="modal-hint">
             {t(
-              "Iniciá sesión con Azure CLI: se abrirá el navegador y az guardará la sesión en tu equipo. Vaultix no guarda credenciales de Azure.",
+              "Iniciá sesión con Azure CLI: se abrirá el navegador y az guardará la sesión en tu equipo. Si tenés varias cuentas, elegí la que quieras usar allí. Vaultix no guarda credenciales de Azure.",
             )}
           </p>
           <button
@@ -318,6 +483,15 @@ export function AzurePanel({ templates, onImported }: AzurePanelProps) {
             <span className="azure-account">
               {[status.account, status.subscription].filter(Boolean).join(" · ")}
             </span>
+            <button
+              type="button"
+              className="ghost-button small"
+              disabled={busyLabel !== null}
+              onClick={() => void handleLogout()}
+            >
+              <LogOut size={13} aria-hidden="true" />
+              {t("Cambiar cuenta")}
+            </button>
             <button
               type="button"
               className="ghost-button small"
@@ -374,6 +548,29 @@ export function AzurePanel({ templates, onImported }: AzurePanelProps) {
             </p>
           ) : (
             <>
+              <div className="azure-search-row">
+                <Search size={14} aria-hidden="true" />
+                <input
+                  className="text-input"
+                  type="text"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder={t("Buscar vaults y secretos…")}
+                  aria-label={t("Buscar vaults y secretos…")}
+                  autoComplete="off"
+                  disabled={busyLabel !== null}
+                />
+                {search !== "" ? (
+                  <button
+                    type="button"
+                    className="ghost-button small"
+                    aria-label={t("Limpiar búsqueda")}
+                    onClick={() => setSearch("")}
+                  >
+                    <X size={13} aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
               <div className="azure-actions">
                 <button
                   type="button"
@@ -383,121 +580,187 @@ export function AzurePanel({ templates, onImported }: AzurePanelProps) {
                 >
                   {t("Importar todos los vaults")}
                 </button>
+                {query !== "" && pendingSearch > 0 ? (
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    disabled={busyLabel !== null}
+                    onClick={() => void searchSecretsEverywhere()}
+                  >
+                    {t("Buscar secretos en todos los vaults")}
+                  </button>
+                ) : null}
               </div>
-              <ul className="azure-vault-list">
-                {vaults.map((vault) => (
-                  <li key={vault.name} className="azure-vault-row">
-                    <div className="azure-vault-head">
-                      <button
-                        type="button"
-                        className="azure-vault-toggle"
-                        aria-expanded={expanded === vault.name}
-                        onClick={() => void toggleVault(vault.name)}
-                      >
+              {visibleVaults.length === 0 ? (
+                <p className="modal-hint">{t("Ningún Key Vault coincide con la búsqueda.")}</p>
+              ) : (
+                <ul className="azure-vault-list">
+                  {visibleVaults.map((vault) => {
+                    const matchCount = secretMatchesCount(vault.name);
+                    const vaultNameMatches =
+                      query !== "" && vault.name.toLowerCase().includes(query);
+                    const localQuery = secretFilter.trim().toLowerCase();
+                    const shownSecrets = secrets.filter((secret) => {
+                      const name = secret.name.toLowerCase();
+                      const passesGlobal =
+                        query === "" || vaultNameMatches || name.includes(query);
+                      return passesGlobal && (localQuery === "" || name.includes(localQuery));
+                    });
+                    const filterSuggestions =
+                      localQuery === ""
+                        ? []
+                        : secrets
+                            .filter(
+                              (secret) =>
+                                secret.name.toLowerCase().includes(localQuery) &&
+                                secret.name.toLowerCase() !== localQuery,
+                            )
+                            .slice(0, 8);
+                    return (
+                      <li key={vault.name} className="azure-vault-row">
+                        <div className="azure-vault-head">
+                          <button
+                            type="button"
+                            className="azure-vault-toggle"
+                            aria-expanded={expanded === vault.name}
+                            onClick={() => void toggleVault(vault.name)}
+                          >
+                            {expanded === vault.name ? (
+                              <ChevronDown size={14} aria-hidden="true" />
+                            ) : (
+                              <ChevronRight size={14} aria-hidden="true" />
+                            )}
+                            <span>{vault.name}</span>
+                            {vault.location ? (
+                              <span className="azure-location">{vault.location}</span>
+                            ) : null}
+                          </button>
+                          {matchCount > 0 ? (
+                            <span className="azure-badge">
+                              {matchCount === 1
+                                ? t("1 coincidencia")
+                                : t("{count} coincidencias", { count: matchCount })}
+                            </span>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="ghost-button small"
+                            disabled={busyLabel !== null}
+                            onClick={() => void importAll([vault.name])}
+                          >
+                            {t("Importar todos")}
+                          </button>
+                        </div>
                         {expanded === vault.name ? (
-                          <ChevronDown size={14} aria-hidden="true" />
-                        ) : (
-                          <ChevronRight size={14} aria-hidden="true" />
-                        )}
-                        <span>{vault.name}</span>
-                        {vault.location ? (
-                          <span className="azure-location">{vault.location}</span>
-                        ) : null}
-                      </button>
-                      <button
-                        type="button"
-                        className="ghost-button small"
-                        disabled={busyLabel !== null}
-                        onClick={() => void importAll([vault.name])}
-                      >
-                        {t("Importar todos")}
-                      </button>
-                    </div>
-                    {expanded === vault.name ? (
-                      secretsLoading ? (
-                        <p className="modal-hint">{t("Cargando secretos…")}</p>
-                      ) : secrets.length === 0 ? (
-                        <p className="modal-hint">{t("Este Key Vault no tiene secretos.")}</p>
-                      ) : (
-                        <ul className="azure-secret-list">
-                          {secrets.map((secret) => (
-                            <li key={secret.name} className="azure-secret-row">
-                              <span className="azure-secret-name" title={secret.name}>
-                                {secret.name}
-                              </span>
-                              {secret.enabled ? null : (
-                                <span className="azure-badge">{t("deshabilitado")}</span>
+                          secretsLoading ? (
+                            <p className="modal-hint">{t("Cargando secretos…")}</p>
+                          ) : secrets.length === 0 ? (
+                            <p className="modal-hint">{t("Este Key Vault no tiene secretos.")}</p>
+                          ) : (
+                            <>
+                              <div className="azure-search-row azure-secret-filter-row">
+                                <Search size={13} aria-hidden="true" />
+                                <div className="azure-combobox">
+                                  <input
+                                    className="text-input"
+                                    type="text"
+                                    value={secretFilter}
+                                    onChange={(event) => setSecretFilter(event.target.value)}
+                                    placeholder={t("Filtrar secretos cargados…")}
+                                    aria-label={t("Filtrar secretos cargados…")}
+                                    autoComplete="off"
+                                    disabled={busyLabel !== null}
+                                  />
+                                  {filterSuggestions.length > 0 ? (
+                                    <ul className="azure-combobox-list">
+                                      {filterSuggestions.map((secret) => (
+                                        <li
+                                          key={secret.name}
+                                          role="option"
+                                          aria-selected={false}
+                                          onClick={() => setSecretFilter(secret.name)}
+                                        >
+                                          {secret.name}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  ) : null}
+                                </div>
+                                {secretFilter !== "" ? (
+                                  <>
+                                    <span className="azure-filter-count">
+                                      {shownSecrets.length}/{secrets.length}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className="ghost-button small"
+                                      aria-label={t("Limpiar búsqueda")}
+                                      onClick={() => setSecretFilter("")}
+                                    >
+                                      <X size={12} aria-hidden="true" />
+                                    </button>
+                                  </>
+                                ) : null}
+                              </div>
+                              {shownSecrets.length === 0 ? (
+                                <p className="modal-hint">
+                                  {t("Ningún secreto coincide con la búsqueda.")}
+                                </p>
+                              ) : (
+                                <ul className="azure-secret-list">
+                                  {shownSecrets.map((secret) => {
+                                    const imported = importedEntryFor(vault.name, secret.name);
+                                    return (
+                                      <li key={secret.name} className="azure-secret-row">
+                                        <span className="azure-secret-name" title={secret.name}>
+                                          {secret.name}
+                                        </span>
+                                        {secret.enabled ? null : (
+                                          <span className="azure-badge">{t("deshabilitado")}</span>
+                                        )}
+                                        {imported ? (
+                                          <span
+                                            className="azure-badge"
+                                            title={t("Ya está en la bóveda abierta")}
+                                          >
+                                            {t("importado")}
+                                          </span>
+                                        ) : null}
+                                        {imported ? (
+                                          <button
+                                            type="button"
+                                            className="ghost-button small"
+                                            disabled={busyLabel !== null || !secret.enabled}
+                                            onClick={() => void updateSecret(vault.name, secret)}
+                                          >
+                                            {t("Actualizar en la app")}
+                                          </button>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            className="ghost-button small"
+                                            disabled={busyLabel !== null || !secret.enabled}
+                                            onClick={() => void importSecret(vault.name, secret)}
+                                          >
+                                            {t("Importar")}
+                                          </button>
+                                        )}
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
                               )}
-                              <button
-                                type="button"
-                                className="ghost-button small"
-                                disabled={busyLabel !== null || !secret.enabled}
-                                onClick={() => void importSecret(vault.name, secret)}
-                              >
-                                {t("Importar")}
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      )
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
+                            </>
+                          )
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </>
           )}
 
-          {vaults.length > 0 ? (
-            <div className="ssh-agent-block azure-write-block">
-              <strong>{t("Agregar un secreto a un Key Vault")}</strong>
-              <p className="modal-hint">
-                {t(
-                  "Requiere permisos de escritura (p. ej. el rol «Key Vault Secrets Officer») en el vault de destino.",
-                )}
-              </p>
-              <select
-                className="text-input settings-select"
-                value={writeVault || expanded || vaults[0]?.name || ""}
-                disabled={busyLabel !== null}
-                onChange={(event) => setWriteVault(event.target.value)}
-                aria-label={t("Key Vault de destino")}
-              >
-                {vaults.map((vault) => (
-                  <option key={vault.name} value={vault.name}>
-                    {vault.name}
-                  </option>
-                ))}
-              </select>
-              <input
-                className="text-input"
-                type="text"
-                value={writeName}
-                onChange={(event) => setWriteName(event.target.value)}
-                placeholder={t("Nombre del secreto")}
-                aria-label={t("Nombre del secreto")}
-                autoComplete="off"
-                disabled={busyLabel !== null}
-              />
-              <input
-                className="text-input"
-                type="password"
-                value={writeValue}
-                onChange={(event) => setWriteValue(event.target.value)}
-                placeholder={t("Valor del secreto")}
-                aria-label={t("Valor del secreto")}
-                autoComplete="off"
-                disabled={busyLabel !== null}
-              />
-              <button
-                type="button"
-                className="ghost-button"
-                disabled={busyLabel !== null || !writeName.trim() || !writeValue}
-                onClick={() => void createSecret()}
-              >
-                {t("Crear secreto")}
-              </button>
-            </div>
-          ) : null}
         </>
       )}
 
