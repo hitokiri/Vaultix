@@ -9,8 +9,26 @@ fi
 cd /workspace
 status=0
 
-echo "==> npm audit (falla con high/critical)"
-npm audit --audit-level=high || status=1
+echo "==> osv-scanner (OSV.dev: npm + cargo; ignora advisories informativos)"
+osv-scanner scan source -L package-lock.json -L Cargo.lock -f json > /tmp/osv-report.json || true
+node -e '
+const report = JSON.parse(require("fs").readFileSync("/tmp/osv-report.json", "utf8"));
+let failed = 0;
+for (const result of report.results ?? []) {
+  for (const pkg of result.packages ?? []) {
+    for (const vuln of pkg.vulnerabilities ?? []) {
+      const informational = (vuln.affected ?? []).some(
+        (entry) => entry.database_specific && entry.database_specific.informational,
+      );
+      if (informational) continue;
+      failed += 1;
+      console.log(`vulnerabilidad real: ${pkg.package && pkg.package.name} ${vuln.id}`);
+    }
+  }
+}
+if (failed) console.log(`osv-scanner: ${failed} hallazgo(s) que no son informativos`);
+process.exit(failed ? 1 : 0);
+' || status=1
 
 echo ""
 echo "==> cargo audit"

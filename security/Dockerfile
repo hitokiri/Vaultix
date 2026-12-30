@@ -14,6 +14,10 @@ RUN curl -sSL "https://github.com/rustsec/rustsec/releases/download/cargo-audit/
  && rm /tmp/cargo-audit.tgz \
  && cargo-audit --version
 
+RUN curl -sSL "https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64" -o /usr/local/bin/osv-scanner \
+ && chmod +x /usr/local/bin/osv-scanner \
+ && osv-scanner --version
+
 WORKDIR /workspace
 
 COPY run-checks.sh /usr/local/bin/security-check
