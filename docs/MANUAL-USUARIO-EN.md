@@ -118,10 +118,16 @@ With the vault open you'll see:
   light/dark theme, **Settings** gear, **Documentation** (opens this manual inside the
   app, see figure below) and, when a new version exists, the update banner.
 - **Sidebar:** categories (Access, Finance, Identity, Keys & certs., Notes & others),
-  **All**, **Favorites** and your entries' **tags**, with counters.
+  **All**, **Favorites**, your KDBX vault's **folders** (nested tree with counters)
+  and your entries' **tags**.
 - **Entry list:** title, subtitle and template of each entry.
 - **Detail panel:** the selected entry's card with its fields, copy/reveal buttons,
   TOTP, links and the Wi-Fi panel when applicable.
+
+**Tags:** clicking a tag in the sidebar filters the list by it (click again to
+clear the filter). Right-clicking a tag opens its menu: «Rename tag…» renames it
+across all entries at once and «Delete tag…» removes it from all entries (after
+confirmation).
 
 ![In-app documentation](img/en-docs-modal.png)
 
@@ -145,6 +151,30 @@ Templates are also **auto-detected** when opening files created by other apps:
 Vaultix infers the template from characteristic fields (SSID/BSSID for Wi-Fi,
 `KPEX_PASSKEY_*` fields for passkeys, etc.).
 
+### Folders
+
+To move an entry between folders, drag it from the list and drop it on the target
+folder in the sidebar (dropping it on the «Folders» section, outside any folder,
+returns it to the root). You can also change it from the «Folder» selector in the
+edit form. While dragging, folders show a dashed outline and the one under the
+cursor is highlighted.
+
+KDBX files organize their entries into **folders** (groups). Vaultix shows them as
+a nested tree in the sidebar:
+
+- Click a folder to see only its entries; click it again to clear the filter.
+- **New folder** creates a folder; if a folder is selected, the new one is created
+  inside it, so you can nest them.
+- When creating or editing an entry, the **Folder** selector picks which folder it
+  belongs to; **Root** leaves it at the top level.
+- **Right-clicking** a folder opens a menu with **New subfolder**, **Rename**,
+  **Clone** (copies the folder with its content next to the original) and **Delete**
+  (asks for confirmation and removes its content); on the recycle bin it also offers
+  **Empty recycle bin**.
+
+Folders live inside the KDBX file, so they survive opening the vault with KeePass,
+KeePassXC or KeePassDX.
+
 ### Edit
 
 - Every template field is editable, plus any **custom fields** you add (add, remove
@@ -162,6 +192,26 @@ Vaultix infers the template from characteristic fields (SSID/BSSID for Wi-Fi,
 Every entry has a delete action. By default Vaultix asks for **confirmation** (the
 "Ask for confirmation before deleting an entry" setting in Settings → Entry
 Management). Deletion is persisted to the file immediately.
+
+The edit form offers two buttons: **Move to recycle bin** (recyclable, recoverable
+with «Restore») and **Delete entry** (permanent, always confirmed). The context menu
+and the keyboard shortcut move to the recycle bin.
+
+### Recycle bin
+
+If the file has a recycle bin (created by KeePass, KeePassXC or KeePassDX and stored
+in the KDBX file itself), deleting an entry **does not destroy it**: it moves to the
+recycle bin, which appears in the sidebar with its icon and counter, like in the
+other apps.
+
+- Deleting an entry that is already inside the recycle bin, or when the file doesn't
+  have one (or has it disabled), deletes it **permanently**.
+- Inside the recycle bin, the entry detail shows **Restore**: it goes back to the
+  folder it lived in before being deleted (if known in the session; otherwise to the
+  root).
+- **Empty recycle bin** permanently deletes everything inside (asks for confirmation).
+- No new entries are created inside the recycle bin, and, like KeePass, it takes no
+  part in search or Auto-Type.
 
 ### Automatic saving
 
@@ -234,8 +284,13 @@ Opened from the topbar gear. Five tabs:
 - **Language:** Spanish or English (system language is detected by default; the manual
   choice is remembered).
 - **Theme:** light or dark (also toggleable from the topbar).
-- **Minimize the window when unlocking the vault:** hides the window right after the
-  vault opens (off by default).
+- **Start Vaultix with the system:** registers the app in the OS login items
+  (off by default).
+- **Open the last vault at startup:** if you remembered the password in the keychain,
+  it unlocks the last vault used automatically on launch; otherwise it stays
+  preselected (off by default).
+- **Show entries expiring within:** on unlock, shows a notice with the entries whose
+  expiry date falls within that window (off by default).
 - **Show autocomplete suggestions in fields:** enables suggestions with values already
   used in other entries (on by default).
 - **Vault KDF parameters:** read-only (iterations, memory, parallelism) and the
@@ -277,6 +332,9 @@ Opened from the topbar gear. Five tabs:
   (`Ctrl/Cmd+Shift+Backspace`), **Copy the password** (`Ctrl/Cmd+Shift+C`), **Copy the
   username** (`Ctrl/Cmd+Shift+U`) and **Toggle favorite** (`Ctrl/Cmd+Shift+F`). These
   are ignored while you type in a text field so they don't fight the editor.
+- Navigation and editing: **Next entry** (`Alt+↓`), **Previous entry** (`Alt+↑`),
+  **Edit entry** (`Ctrl/Cmd+E`) and **Reload vault from disk** (`Ctrl/Cmd+R`, forces
+  reading the file from disk; the watcher already does this on external changes).
 - You can record a new combination (requires `Ctrl`/`⌘` as a modifier), disable a
   shortcut or restore its default.
 - The **Auto-Type** global shortcut (`Ctrl/Cmd+Alt+A`) also works while the app is
@@ -303,6 +361,8 @@ Opened from the topbar gear. Five tabs:
   a monospaced font.
 - **Minimize instead of exiting when the window is closed:** closing the window hides
   the app instead of quitting it (off by default).
+- **Hide the window when minimized:** on minimize, the window disappears and only the
+  tray icon remains; show it again from there (off by default).
 - **Show the system tray icon:** enables or disables the tray icon (its menu shows or
   hides the window, locks the vault, opens settings and documentation, and quits).
 - **Show the toolbar:** unchecking it hides the topbar; settings and documentation stay

@@ -197,6 +197,125 @@ Key Vault en Rust (más código, más fallos posibles y exige una app registrada
 - [ ] **Pendiente (usuario):** verificación real en su host con vaults propios (leer valores
   y escribir secretos no se ejecutó aquí para no tocar KV reales).
 
+### M8 — Carpetas KDBX (grupos) (pedido del usuario, 2026-12-30)
+
+El archivo KDBX del usuario tiene carpetas (creadas en KeePassDX) que Vaultix no
+mostraba. Alcance confirmado con el usuario: ver + filtrar + crear + mover entradas,
+con árbol anidado en el sidebar.
+
+- [x] Rust: comandos `groups_list` y `group_create`; `RpcEntry.groupId` y
+  `EntryWrite.group` (mover con `EntryMut::move_to`); `entry_create` crea en el
+  contenedor pedido; `walk_groups` aplana el árbol en pre-orden con `parent`.
+- [x] Sidebar: árbol anidado con contadores por carpeta, selección/deselección de
+  carpeta como filtro, y creación en línea con «Nueva carpeta» (la nueva se crea
+  dentro de la carpeta seleccionada, permitiendo anidar).
+- [x] Formulario de entrada: selector «Carpeta» (Raíz + árbol indentado) ligado a
+  `draft.groupId`, persistido vía `entryToWrites.group`.
+- [x] Las entradas nuevas se crean dentro de la carpeta seleccionada.
+- [x] Tests: Rust (`lista_grupos_en_árbol_plano_y_asigna_grupo_a_las_entradas`),
+  `Sidebar.test.tsx` (árbol, contadores, selección, creación con Enter y con nombre
+  vacío), prueba de carpeta en `EntryEdit.test.tsx` y `vaultMapping.test.ts`.
+- [x] Menú contextual de carpetas (capturas del usuario de KeePassXC/KeePassDX,
+  2026-12-30): clic derecho en una carpeta del sidebar con **Nueva subcarpeta**,
+  **Renombrar**, **Clonar**, **Eliminar** y **Vaciar papelera** (en la papelera);
+  comandos Rust `group_rename`, `group_delete` (borra con su contenido) y
+  `group_clone` (copia recursiva de nombre, subcarpetas, entradas y tags, con test
+  propio); editor en línea de carpetas controlado desde App (crear/renombrar) y
+  confirmación al eliminar. Fuera de alcance: «Download All Favicons» (Vaultix no
+  gestiona favicones) y el menú móvil Sort/Save/Merge/Reload (Vaultix guarda solo y
+  recarga cambios externos por el watcher).
+
+### M9 — Papelera de reciclaje KDBX (pedido del usuario, 2026-12-30)
+
+El usuario notó que sus otras apps (KeePassXC desktop y KeePassDX móvil) muestran una
+«Recycle bin» y pidió revisar cómo la implementan en su código original. Alcance
+confirmado: completo como KeePass, con restauración a la carpeta original cuando se
+conoce. Hallazgos del código original: la papelera es un grupo normal de la raíz
+identificado por los metadatos KDBX (`RecycleBinEnabled`/`RecycleBinUUID`/
+`RecycleBinChanged`); KeePassXC la crea con icono propio y búsqueda/auto-type
+deshabilitados (`src/core/Database.cpp:1018`), recicla con `recycleEntry`
+(`entry->setGroup(papelera)`) y borra definitivamente solo lo que ya está dentro o
+cuando está deshabilitada (`src/gui/DatabaseWidget.cpp:638`); restaurar usa
+`previousParentGroup` en memoria (`DatabaseWidget.cpp:607`); vaciar borra los hijos
+directos (`Database.cpp:1054`). El crate `keepass` 0.18.9 ya expone los metadatos y
+`Database::recycle_bin()/recycle_bin_mut()`.
+
+- [x] Rust: `entry_delete` recicla (mueve a la papelera, creándola con nombre
+  «Recycle bin» si el archivo la tiene habilitada pero aún no existe); nuevos comandos
+  `recyclebin_info`, `entry_restore` (carpeta original o raíz) y `recyclebin_empty`;
+  helpers puros `recyclebin_group_id`, `entry_in_recyclebin`, `recyclebin_children`
+  con test propio.
+- [x] Sidebar: nodo de papelera con icono de papelera y contador, excluido del árbol
+  de carpetas; selección como filtro.
+- [x] Lista: botón «Vaciar papelera» con confirmación solo dentro de la papelera;
+  «Nueva entrada» se oculta dentro de la papelera (como KeePassXC).
+- [x] Detalle: botón «Restaurar» cuando la entrada vive en la papelera; el selector
+  «Carpeta» del formulario excluye la papelera.
+- [x] App: recuerda la carpeta original de lo reciclado en la sesión para restaurar;
+  recarga papelera tras borrar/restaurar/vaciar.
+- [x] Tests: Rust (`la_papelera_detecta_sus_entradas_y_vaciar_elimina_sus_hijos`),
+  `Sidebar.test.tsx` (nodo especial y exclusión del árbol), `EntryEdit.test.tsx`
+  (papelera excluida del selector).
+
+### M10 — Arranque y avisos de vencimiento (paridad KeePassXC, pedido del usuario, 2026-12-29)
+
+Contexto: el usuario preguntó cuáles de los ajustes «Startup» de KeePassXC están
+implementados en Vaultix; la respuesta fue «casi ninguno» (solo existía la lista de
+archivos recientes). El usuario eligió implementar cuatro.
+
+- [x] Instancia única: plugin `tauri-plugin-single-instance` 2.5.5; al lanzar una
+  segunda instancia se des-minimiza y enfoca la ventana existente en vez de abrir
+  otra.
+- [x] Autostart: plugin `tauri-plugin-autostart` 2.7.0 (LaunchAgent en macOS);
+  ajuste `autostart` en Ajustes → General; App sincroniza el ajuste con el SO al
+  montar y al cambiar; capacidad `autostart:default`.
+- [x] Abrir la última bóveda al iniciar: ajuste `openLastVault`; el LockScreen ya
+  preselecciona el archivo más reciente, así que si la contraseña está recordada en
+  el keychain se desbloquea sola una vez (ref one-shot); si no, queda preseleccionada.
+- [x] Aviso de vencimiento al desbloquear: ajuste `expiryWarnDays`
+  (desactivado/1/3/7/14/30); helper puro `expiringWithin` en `format.ts` (solo
+  entradas que vencen dentro del plazo, excluye ya vencidas); diálogo con hasta
+  8 títulos tras desbloquear por cualquiera de los dos métodos (contraseña o
+  passkey); i18n ES/EN.
+- [x] Tests: `format.test.ts` (ventana, vencidas, sin fecha, días ≤ 0); gates
+  verdes (frontend 206 tests, Rust 12 suites).
+- [x] Manual: bullets nuevos en General (ES/EN); corregidos dos bullets obsoletos
+  (minimizar al desbloquear y «abrir ajustes» en la bandeja, opciones quitadas antes).
+
+Correcciones del reporte en vivo del usuario (2026-12-29):
+
+- [x] «Minimizar en vez de salir»: el cierre se intercepta en Rust
+  (`on_window_event` + `api.prevent_close()` + `window.minimize()`, estado
+  `close_minimize` sincronizado por el comando `window_set_close_behavior`); la vía
+  JS (`onCloseRequested` + `preventDefault`) no fue fiable en el SO real.
+- [x] «Ajustes» re-agregado al menú de la bandeja (evento `tray-command` con
+  `action: "settings"`): ocultar la topbar dejaba sin entrada gráfica a los ajustes.
+- [x] Ajuste nuevo `hideOnMinimize`: al minimizar, la ventana se oculta y queda solo
+  en la bandeja (manual ES/EN actualizado).
+- [x] Bug hallado por E2E: las entradas recicladas seguían viéndose en las vistas
+  raíz/categoría/etiqueta; `filteredEntries` las excluye fuera de la vista de
+  papelera (App.tsx).
+- [x] Suite E2E con Playwright (`apps/desktop/e2e/`, script `npm run e2e`): 13
+  flujos contra el servidor Vite con IPC mockeado (`e2e/mock-ipc.js`): desbloqueo,
+  búsqueda y filtros, CRUD de entradas, papelera completa, carpetas con menú
+  contextual, favoritos, topbar oculta + ajustes desde la bandeja, cierre/minimizar,
+  autostart, abrir la última bóveda, aviso de vencimiento, portapapeles, bloqueo,
+  idioma y documentación. Azure queda excluido por decisión del usuario.
+
+- [x] Atajos nuevos (pedido del usuario, 2026-12-29): entrada siguiente/anterior
+  (`Alt+↓`/`Alt+↑`), editar entrada (`Ctrl/Cmd+E`) y recargar la bóveda
+  (`Ctrl/Cmd+R`); regrabables en Ajustes → Atajos y con glifos de flecha en la
+  etiqueta. Manual ES/EN y test E2E incluidos.
+- [x] Verificación en vivo de «ocultar al minimizar»: al minimizar, la ventana quedó
+  unmapped con `_NET_WM_STATE` vacío (retirada a la bandeja, no iconificada) y la
+  ruta de restauración (bandeja / instancia única) la devolvió. Nota del entorno:
+  Metacity de esta pantalla ignora mensajes `_NET_WM_STATE` sintéticos de clientes
+  externos; la vía fiable es minimizar desde la propia app o el WM.
+
+Fuera de alcance: «minimizar la ventana al iniciar la app» y cargar bases previas
+sin contraseña recordada en el keychain (Vaultix siempre pide contraseña; el
+desbloqueo automático solo ocurre con contraseña recordada, por decisión del usuario).
+
 ## 4. Fuera de alcance salvo decisión explícita posterior
 
 - Extensión de navegador, sync LAN/la nube y las pestañas Integration / Server-Service de KeePassXC.

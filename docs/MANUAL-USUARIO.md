@@ -122,10 +122,16 @@ Con la bóveda abierta verás:
   manual dentro de la app, ver figura inferior) y, si hay una versión nueva, el aviso
   de actualización.
 - **Sidebar:** categorías (Accesos, Finanzas, Identidad, Claves y cert., Notas y
-  otros), **Todas**, **Favoritos** y las **etiquetas** de tus entradas, con contadores.
+  otros), **Todas**, **Favoritos**, las **carpetas** de tu bóveda KDBX (árbol
+  anidado con contadores) y las **etiquetas** de tus entradas.
 - **Lista de entradas:** título, subtítulo y plantilla de cada entrada.
 - **Panel de detalle:** tarjeta de la entrada seleccionada con sus campos, botones de
   copiar/revelar, TOTP, enlaces y el panel Wi-Fi cuando aplica.
+
+**Etiquetas:** al hacer clic en una etiqueta de la barra lateral se filtra la lista
+por ella (se vuelve a hacer clic para limpiar el filtro). Con el clic derecho se
+abre su menú: «Renombrar etiqueta…» la renombrada en todas las entradas de una vez
+y «Eliminar etiqueta…» la borra de todas ellas (pide confirmación).
 
 ![Documentación in-app](img/docs-modal.png)
 
@@ -150,6 +156,30 @@ La plantilla se **autodetecta** también al abrir archivos creados con otras
 aplicaciones: Vaultix infiere la plantilla por los campos característicos (SSID/BSSID
 para Wi-Fi, campos `KPEX_PASSKEY_*` para passkeys, etc.).
 
+### Carpetas
+
+Para mover una entrada de carpeta, árrastrala desde la lista y suéltala sobre la
+carpeta destino en la barra lateral (soltarla sobre la sección «Carpetas», fuera de
+las carpetas, la devuelve a la raíz). También se cambia desde el selector «Carpeta»
+del formulario de edición.
+
+Los archivos KDBX organizan sus entradas en **carpetas** (grupos). Vaultix las
+muestra como un árbol anidado en el sidebar:
+
+- Haz clic en una carpeta para ver solo sus entradas; vuelve a hacer clic para
+  quitarte el filtro.
+- **Nueva carpeta** crea una carpeta; si hay una carpeta seleccionada, la nueva se
+  crea dentro de ella, así puedes anidarlas.
+- Al crear o editar una entrada, el selector **Carpeta** elige a cuál pertenece;
+  **Raíz** la deja en el nivel superior.
+- El **clic derecho** sobre una carpeta abre un menú con **Nueva subcarpeta**,
+  **Renombrar**, **Clonar** (copia la carpeta con su contenido junto a la original)
+  y **Eliminar** (pide confirmación y borra su contenido); en la papelera incluye
+  además **Vaciar papelera**.
+
+Las carpetas viven dentro del archivo KDBX, así que se conservan al abrir la bóveda
+con KeePass, KeePassXC o KeePassDX.
+
 ### Editar
 
 - Todos los campos de la plantilla son editables, más los **campos personalizados**
@@ -167,6 +197,25 @@ para Wi-Fi, campos `KPEX_PASSKEY_*` para passkeys, etc.).
 Cada entrada tiene su acción de eliminar. Por defecto Vaultix pide **confirmación**
 (ajuste «Pedir confirmación antes de eliminar una entrada» en Ajustes → Gestión de
 entradas). La eliminación se persiste de inmediato en el archivo.
+
+El formulario de edición ofrece dos botones: **Mover a la papelera** (reciclable,
+recuperable con «Restaurar») y **Eliminar entrada** (definitivo, siempre con
+confirmación). El menú contextual y el atajo de teclado mueven a la papelera.
+
+### Papelera de reciclaje
+
+Si el archivo tiene papelera (la crean KeePass, KeePassXC o KeePassDX y vive en el
+propio KDBX), borrar una entrada **no la destruye**: la mueve a la papelera, que
+aparece en el sidebar con su icono y contador, como en las otras aplicaciones.
+
+- Borrar una entrada que ya está dentro de la papelera, o cuando el archivo no la
+  tiene (o la tiene deshabilitada), sí la elimina **definitivamente**.
+- Dentro de la papelera, el detalle de la entrada muestra **Restaurar**: la devuelve
+  a la carpeta donde estaba antes de borrla (si se conoce en la sesión; si no, a la
+  raíz).
+- **Vaciar papelera** borra definitivamente todo su contenido (pide confirmación).
+- Dentro de la papelera no se crean entradas nuevas, y como en KeePass no participa
+  en la búsqueda ni en el Auto-Type.
 
 ### Guardado automático
 
@@ -243,8 +292,13 @@ Se abren con el engranaje de la topbar. Tienen cinco pestañas:
 - **Idioma:** Español o Inglés (por defecto se detecta el idioma del sistema; la
   elección manual se recuerda).
 - **Tema:** claro u oscuro (también conmutable desde la topbar).
-- **Minimizar la ventana al desbloquear la bóveda:** oculta la ventana justo después
-  de abrir la bóveda (desactivado por defecto).
+- **Iniciar Vaultix con el sistema:** registra la app en el inicio de sesión del SO
+  (desactivado por defecto).
+- **Abrir la última bóveda al iniciar:** si recordaste la contraseña en el keychain,
+  desbloquea automáticamente la última bóveda usada al arrancar; si no, la deja
+  preseleccionada (desactivado por defecto).
+- **Mostrar entradas que vencen en:** al desbloquear, muestra un aviso con las
+  entradas cuya fecha de vencimiento cae en ese plazo (desactivado por defecto).
 - **Mostrar sugerencias de autocompletado en los campos:** activa las sugerencias con
   valores ya usados en otras entradas (activado por defecto).
 - **Parámetros del KDF de la bóveda:** solo lectura (iteraciones, memoria,
@@ -288,6 +342,10 @@ Se abren con el engranaje de la topbar. Tienen cinco pestañas:
   (`Ctrl/Cmd+Shift+C`), **Copiar el usuario** (`Ctrl/Cmd+Shift+U`) y **Alternar
   favorito** (`Ctrl/Cmd+Shift+F`). Estos se ignoran mientras escribes en un campo de
   texto para no pelear con el editor.
+- Recorrido y edición: **Entrada siguiente** (`Alt+↓`), **Entrada anterior** (`Alt+↑`),
+  **Editar entrada** (`Ctrl/Cmd+E`) y **Recargar la bóveda** (`Ctrl/Cmd+R`, fuerza la
+  lectura del archivo desde el disco; el vigilante ya lo hace automáticamente ante
+  cambios externos).
 - Puedes grabar una combinación nueva (requiere `Ctrl`/`⌘` como modificadora),
   desactivar un atajo o volver al valor por defecto.
 - El atajo global de **Auto-Type** (`Ctrl/Cmd+Alt+A`) funciona también con la app
@@ -315,6 +373,8 @@ Se abren con el engranaje de la topbar. Tienen cinco pestañas:
   claves privadas) con fuente monoespaciada.
 - **Minimizar en vez de salir al cerrar la ventana:** cerrar la ventana oculta la app
   en lugar de terminarla (desactivado por defecto).
+- **Ocultar la ventana al minimizarla:** al minimizar, la ventana desaparece y queda
+  solo el icono de la bandeja; se vuelve a mostrar desde ahí (desactivado por defecto).
 - **Mostrar el icono de la bandeja del sistema:** activa o desactiva el icono de la
   bandeja (desactivado solo si lo desmarcas; su menú permite mostrar u ocultar la
   ventana, bloquear la bóveda, abrir ajustes y documentación, y salir).
