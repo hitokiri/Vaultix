@@ -65,6 +65,7 @@ pub fn json_to_entries(text: &str) -> Result<Vec<EntryWrite>, String> {
                 .unwrap_or_else(|| DEFAULT_TEMPLATE.to_string()),
             favorite: entry.favorite.unwrap_or(false),
             tags: entry.tags.unwrap_or_default(),
+            group: None,
             fields: entry
                 .fields
                 .into_iter()
@@ -136,6 +137,7 @@ pub fn csv_to_entries(text: &str) -> Result<Vec<EntryWrite>, String> {
             template_id: DEFAULT_TEMPLATE.to_string(),
             favorite: false,
             tags: Vec::new(),
+            group: None,
             fields,
         });
     }
@@ -182,6 +184,7 @@ mod tests {
     fn sample() -> RpcEntry {
         RpcEntry {
             id: "11111111-1111-1111-1111-111111111111".to_string(),
+            group_id: None,
             title: "GitHub, ana".to_string(),
             tags: vec!["dev".to_string()],
             favorite: true,

@@ -28,7 +28,34 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_opener::init());
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        // El cierre se intercepta en Rust porque es la única vía fiable en todos
+        // los SO: si el ajuste pide minimizar, se rechaza el cierre y se minimiza.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let minimize = window
+                    .state::<AppState>()
+                    .close_minimize
+                    .lock()
+                    .map(|flag| *flag)
+                    .unwrap_or(false);
+                if minimize {
+                    api.prevent_close();
+                    let _ = window.minimize();
+                }
+            }
+        });
 
     // VAULTIX_DISABLE_UPDATER=1 desactiva las actualizaciones automáticas (kill switch)
     if std::env::var("VAULTIX_DISABLE_UPDATER").is_err() {
@@ -44,9 +71,52 @@ pub fn run() {
             #[cfg(unix)]
             ssh_agent: Mutex::new(None),
             passkey_cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            close_minimize: Mutex::new(false),
+            hide_on_minimize: Mutex::new(false),
+            lock_on_minimize: Mutex::new(false),
         })
         .setup(|app| {
             session_lock::spawn(app.handle().clone());
+            // WebKitGTK pausa el JavaScript cuando la ventana está minimizada,
+            // así que el ajuste «minimizar» se vigila desde un hilo nativo.
+            let app_handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let mut was_minimized = false;
+                loop {
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    let Some(window) = app_handle.get_webview_window("main") else {
+                        continue;
+                    };
+                    let state = app_handle.state::<AppState>();
+                    let hide = state
+                        .hide_on_minimize
+                        .lock()
+                        .map(|flag| *flag)
+                        .unwrap_or(false);
+                    let lock = state
+                        .lock_on_minimize
+                        .lock()
+                        .map(|flag| *flag)
+                        .unwrap_or(false);
+                    if !window.is_minimized().unwrap_or(false) {
+                        was_minimized = false;
+                        continue;
+                    }
+                    if was_minimized {
+                        continue;
+                    }
+                    was_minimized = true;
+                    if hide && window.is_visible().unwrap_or(false) {
+                        let _ = window.hide();
+                    }
+                    if lock {
+                        let _ = app_handle.emit(
+                            session_lock::SESSION_LOCK_EVENT,
+                            serde_json::json!({ "locked": true }),
+                        );
+                    }
+                }
+            });
             let watcher = app.state::<AppState>().watcher.clone();
             file_watch::spawn(app.handle().clone(), watcher);
             if let Err(error) = tray::spawn(app) {
@@ -78,6 +148,15 @@ pub fn run() {
             commands::entries_list,
             commands::entry_create,
             commands::entry_update,
+            commands::entries_update_tag,
+            commands::groups_list,
+            commands::group_create,
+            commands::group_rename,
+            commands::group_delete,
+            commands::group_clone,
+            commands::recyclebin_info,
+            commands::entry_restore,
+            commands::recyclebin_empty,
             commands::entry_delete,
             commands::recent_list,
             commands::wifi_connect,
@@ -87,6 +166,8 @@ pub fn run() {
             commands::tray_active,
             commands::tray_set_enabled,
             commands::tray_set_menu,
+            commands::window_set_close_behavior,
+            commands::window_set_minimize_behavior,
             commands::ssh_agent_start,
             commands::ssh_agent_stop,
             commands::ssh_agent_status,

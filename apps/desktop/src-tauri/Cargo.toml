@@ -35,6 +35,8 @@ trash = "5"
 vaultix-core = { path = "../../../crates/vaultix-core" }
 ssh-key = { version = "0.7.1", features = ["ed25519", "rsa", "p256", "p384", "p521", "encryption"] }
 signature = "3.0"
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5"

@@ -1,10 +1,12 @@
 use chrono::Utc;
-use keepass::db::{Database, Entry, fields};
+use keepass::db::{Database, Entry, EntryRef, GroupRef, fields};
 use serde::{Deserialize, Serialize};
 
 /// Campo de una entrada con clave de marcador de Vaultix; no se expone al frontend.
 const MARKER_FAVORITE: &str = "vaultix.favorite";
 const MARKER_TEMPLATE: &str = "vaultix.template";
+/// Carpeta original de una entrada reciclada; se borra al restaurarla.
+pub(crate) const MARKER_RECYCLE_ORIGIN: &str = "vaultix.recycle_origin";
 
 /// Campo de una entrada, serializado para el frontend.
 #[derive(Debug, Clone, Serialize)]
@@ -20,6 +22,8 @@ pub struct RpcField {
 #[serde(rename_all = "camelCase")]
 pub struct RpcEntry {
     pub id: String,
+    /// Grupo (carpeta KDBX) que contiene la entrada; `None` = grupo raíz.
+    pub group_id: Option<String>,
     pub title: String,
     pub tags: Vec<String>,
     pub favorite: bool,
@@ -46,17 +50,53 @@ pub struct EntryWrite {
     pub favorite: bool,
     pub tags: Vec<String>,
     pub fields: Vec<RpcFieldIn>,
+    /// Carpeta destino al crear o mover la entrada; `None` = grupo raíz.
+    pub group: Option<String>,
+}
+
+/// Grupo de la base serializado para el frontend (sin el grupo raíz).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RpcGroup {
+    pub id: String,
+    pub name: String,
+    /// Grupo padre; `None` = primer nivel.
+    pub parent: Option<String>,
+}
+
+/// Serializa los grupos como lista plana; el frontend arma el árbol con `parent`.
+pub fn groups_to_rpc(db: &Database) -> Vec<RpcGroup> {
+    let mut groups = Vec::new();
+    walk_groups(&db.root(), None, &mut groups);
+    groups
+}
+
+fn walk_groups(group: &GroupRef<'_>, parent: Option<String>, out: &mut Vec<RpcGroup>) {
+    for child in group.groups() {
+        let id = child.id().uuid().to_string();
+        out.push(RpcGroup {
+            id: id.clone(),
+            name: child.name.clone(),
+            parent: parent.clone(),
+        });
+        walk_groups(&child, Some(id), out);
+    }
 }
 
 /// Serializa todas las entradas de la base (de todos los grupos) para la UI.
 pub fn entries_to_rpc(db: &Database) -> Vec<RpcEntry> {
-    db.iter_all_entries()
-        .map(|entry| entry_to_rpc(&entry))
-        .collect()
+    db.iter_all_entries().map(entry_to_rpc).collect()
 }
 
 /// Serializa una entrada de la base para el frontend.
-pub fn entry_to_rpc(entry: &Entry) -> RpcEntry {
+pub fn entry_to_rpc(entry: EntryRef<'_>) -> RpcEntry {
+    let root_id = entry.database().root().id();
+    let parent_id = entry.parent().id();
+    let group_id = if parent_id == root_id {
+        None
+    } else {
+        Some(parent_id.uuid().to_string())
+    };
     let mut rpc_fields: Vec<RpcField> = entry
         .fields
         .iter()
@@ -71,10 +111,11 @@ pub fn entry_to_rpc(entry: &Entry) -> RpcEntry {
 
     RpcEntry {
         id: entry.id().uuid().to_string(),
+        group_id,
         title: entry.get(fields::TITLE).unwrap_or_default().to_owned(),
         tags: entry.tags.clone(),
-        favorite: marker_flag(entry, MARKER_FAVORITE),
-        template_id: marker_string(entry, MARKER_TEMPLATE),
+        favorite: marker_flag(&entry, MARKER_FAVORITE),
+        template_id: marker_string(&entry, MARKER_TEMPLATE),
         updated_at: entry
             .times
             .last_modification
@@ -84,7 +125,10 @@ pub fn entry_to_rpc(entry: &Entry) -> RpcEntry {
 }
 
 fn is_marker(key: &str) -> bool {
-    key == MARKER_FAVORITE || key == MARKER_TEMPLATE || key == fields::TITLE
+    key == MARKER_FAVORITE
+        || key == MARKER_TEMPLATE
+        || key == MARKER_RECYCLE_ORIGIN
+        || key == fields::TITLE
 }
 
 fn marker_string(entry: &Entry, key: &str) -> Option<String> {
@@ -102,6 +146,7 @@ fn marker_flag(entry: &Entry, key: &str) -> bool {
 /// data del formato) porque el parseo de custom data es ambiguo: cualquier
 /// valor que sea base64 válido (p. ej. "true" o "wifi") se relee como binario.
 pub fn apply_write(entry: &mut Entry, write: &EntryWrite) {
+    let recycle_origin = entry.get(MARKER_RECYCLE_ORIGIN).map(str::to_owned);
     entry.fields.clear();
     entry.set_unprotected(fields::TITLE, write.title.as_str());
     for field in &write.fields {
@@ -113,6 +158,9 @@ pub fn apply_write(entry: &mut Entry, write: &EntryWrite) {
     }
     entry.set_unprotected(MARKER_TEMPLATE, write.template_id.as_str());
     entry.set_unprotected(MARKER_FAVORITE, write.favorite.to_string().as_str());
+    if let Some(origin) = recycle_origin {
+        entry.set_unprotected(MARKER_RECYCLE_ORIGIN, origin.as_str());
+    }
     entry.tags = write.tags.clone();
     entry.times.last_modification = Some(Utc::now().naive_utc());
 }
@@ -122,7 +170,10 @@ mod tests {
     use keepass::db::{Database, fields};
     use vaultix_core::{KdfParams, MasterKey, Vault};
 
-    use super::{EntryWrite, RpcEntry, RpcFieldIn, apply_write, entries_to_rpc, entry_to_rpc};
+    use super::{
+        EntryWrite, MARKER_RECYCLE_ORIGIN, RpcEntry, RpcFieldIn, apply_write, entries_to_rpc,
+        entry_to_rpc, groups_to_rpc,
+    };
 
     fn sample_db() -> Database {
         let mut db = Database::new();
@@ -208,6 +259,7 @@ mod tests {
             template_id: "passkey".to_owned(),
             favorite: true,
             tags: vec!["dev".to_owned()],
+            group: None,
             fields: vec![
                 RpcFieldIn {
                     key: "UserName".to_owned(),
@@ -236,7 +288,7 @@ mod tests {
         entry.set_unprotected("stale.key", "valor viejo");
 
         apply_write(&mut entry, &sample_write());
-        let rpc = entry_to_rpc(&entry);
+        let rpc = entry_to_rpc(entry.as_ref());
 
         assert_eq!(rpc.title, "GitHub");
         assert!(rpc.favorite);
@@ -315,5 +367,89 @@ mod tests {
                 .expect("campo password")
                 .protected
         );
+    }
+
+    #[test]
+    fn el_marcador_de_origen_de_papelera_se_conserva_y_se_oculta() {
+        let mut db = sample_db();
+        let entry_id = db.root().entry_ids().next().expect("entrada");
+        {
+            let mut entry = db.entry_mut(entry_id).expect("entrada");
+            entry.set_unprotected(MARKER_RECYCLE_ORIGIN, "carpeta-original");
+        }
+        let write = EntryWrite {
+            title: "GitHub".to_string(),
+            template_id: "passkey".to_string(),
+            favorite: true,
+            tags: vec!["dev".to_string()],
+            fields: vec![],
+            group: None,
+        };
+        {
+            let mut entry = db.entry_mut(entry_id).expect("entrada");
+            apply_write(&mut entry, &write);
+        }
+        let entry = db.entry(entry_id).expect("entrada");
+        assert_eq!(entry.get(MARKER_RECYCLE_ORIGIN), Some("carpeta-original"));
+        let rpc = entry_to_rpc(entry);
+        assert!(
+            rpc.fields
+                .iter()
+                .all(|field| field.key != MARKER_RECYCLE_ORIGIN)
+        );
+    }
+
+    #[test]
+    fn lista_grupos_en_árbol_plano_y_asigna_grupo_a_las_entradas() {
+        let mut db = Database::new();
+        let carpeta_id = {
+            let mut root = db.root_mut();
+            let mut group = root.add_group();
+            group.name = "Cikume".to_string();
+            group.id()
+        };
+        let sub_id = {
+            let mut parent = db.group_mut(carpeta_id).expect("grupo cikume");
+            let mut group = parent.add_group();
+            group.name = "srac".to_string();
+            group.id()
+        };
+
+        let groups = groups_to_rpc(&db);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].name, "Cikume");
+        assert_eq!(groups[0].parent, None);
+        assert_eq!(groups[1].name, "srac");
+        assert_eq!(
+            groups[1].parent.as_deref(),
+            Some(carpeta_id.uuid().to_string().as_str())
+        );
+
+        let en_carpeta = {
+            let mut parent = db.group_mut(carpeta_id).expect("grupo cikume");
+            let mut entry = parent.add_entry();
+            entry.set_unprotected(fields::TITLE, "una");
+            entry.id()
+        };
+        let en_raiz = {
+            let mut root = db.root_mut();
+            let mut entry = root.add_entry();
+            entry.set_unprotected(fields::TITLE, "otra");
+            entry.id()
+        };
+
+        let carpeta_uuid = carpeta_id.uuid().to_string();
+        let sub_uuid = sub_id.uuid().to_string();
+        let rpc = entry_to_rpc(db.entry(en_carpeta).expect("entrada en carpeta"));
+        assert_eq!(rpc.group_id.as_deref(), Some(carpeta_uuid.as_str()));
+        let rpc = entry_to_rpc(db.entry(en_raiz).expect("entrada en raíz"));
+        assert_eq!(rpc.group_id, None);
+
+        {
+            let mut entry = db.entry_mut(en_carpeta).expect("entrada en carpeta");
+            entry.move_to(sub_id).expect("mover a subgrupo");
+        }
+        let rpc = entry_to_rpc(db.entry(en_carpeta).expect("entrada movida"));
+        assert_eq!(rpc.group_id.as_deref(), Some(sub_uuid.as_str()));
     }
 }

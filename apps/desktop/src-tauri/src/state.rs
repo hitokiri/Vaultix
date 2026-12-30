@@ -27,4 +27,13 @@ pub struct AppState {
     pub ssh_agent: Mutex<Option<crate::ssh_agent::AgentHandle>>,
     /// Se pone a `true` para cancelar un flujo WebAuthn en curso.
     pub passkey_cancel: Arc<AtomicBool>,
+    /// `true` cuando cerrar la ventana debe minimizarla en vez de salir
+    /// (ajuste «Minimizar en vez de salir al cerrar la ventana»).
+    pub close_minimize: Mutex<bool>,
+    /// Ajustes que deben evaluarse en Rust: WebKitGTK pausa el JS cuando la
+    /// ventana está minimizada, así que el sondeo vive en un hilo nativo.
+    /// `hide_on_minimize`: ocultar la ventana al minimizarla;
+    /// `lock_on_minimize`: bloquear la bóveda al minimizarla.
+    pub hide_on_minimize: Mutex<bool>,
+    pub lock_on_minimize: Mutex<bool>,
 }

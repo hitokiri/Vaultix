@@ -13,8 +13,8 @@ pub struct TrayLabels {
     pub toggle: String,
     pub lock: String,
     pub quit: String,
-    pub settings: String,
     pub docs: String,
+    pub settings: String,
 }
 
 pub fn default_labels() -> TrayLabels {
@@ -22,8 +22,8 @@ pub fn default_labels() -> TrayLabels {
         toggle: "Mostrar u ocultar Vaultix".to_string(),
         lock: "Bloquear la bóveda".to_string(),
         quit: "Salir".to_string(),
-        settings: "Ajustes".to_string(),
         docs: "Documentación".to_string(),
+        settings: "Ajustes".to_string(),
     }
 }
 
@@ -33,8 +33,8 @@ pub fn build_menu<R: Runtime, M: Manager<R>>(
 ) -> tauri::Result<Menu<R>> {
     let show = MenuItemBuilder::with_id("toggle", &labels.toggle).build(manager)?;
     let lock = MenuItemBuilder::with_id("lock", &labels.lock).build(manager)?;
-    let settings = MenuItemBuilder::with_id("settings", &labels.settings).build(manager)?;
     let docs = MenuItemBuilder::with_id("docs", &labels.docs).build(manager)?;
+    let settings = MenuItemBuilder::with_id("settings", &labels.settings).build(manager)?;
     let quit = MenuItemBuilder::with_id("quit", &labels.quit).build(manager)?;
     MenuBuilder::new(manager)
         .items(&[&show, &lock, &settings, &docs, &quit])
@@ -57,14 +57,14 @@ pub fn spawn(app: &App) -> tauri::Result<()> {
                     serde_json::json!({ "locked": true }),
                 );
             }
+            "docs" => {
+                let _ = app.emit(TRAY_COMMAND_EVENT, serde_json::json!({ "action": "docs" }));
+            }
             "settings" => {
                 let _ = app.emit(
                     TRAY_COMMAND_EVENT,
                     serde_json::json!({ "action": "settings" }),
                 );
-            }
-            "docs" => {
-                let _ = app.emit(TRAY_COMMAND_EVENT, serde_json::json!({ "action": "docs" }));
             }
             "quit" => {
                 if let Some(window) = app.get_webview_window("main") {
@@ -130,8 +130,10 @@ fn toggle_window(app: &tauri::AppHandle) {
         if window.is_visible().unwrap_or(false) {
             let _ = window.hide();
         } else {
-            let _ = window.show();
+            // unminimize primero: si no, el hilo de «ocultar al minimizar»
+            // podría volver a ocultar la ventana entre show y unminimize.
             let _ = window.unminimize();
+            let _ = window.show();
             let _ = window.set_focus();
         }
     }

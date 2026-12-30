@@ -2,14 +2,20 @@ use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 
 use chrono::{DateTime, Utc};
-use keepass::{config::KdfConfig, db::EntryId};
+use keepass::{
+    config::KdfConfig,
+    db::{Database, EntryId, GroupId},
+};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 use vaultix_core::{KdfParams, MasterKey, PasskeySidecar, Vault, VaultSecret};
 
 use crate::backup::{self, BackupSettings};
-use crate::mapping::{EntryWrite, RpcEntry, apply_write, entries_to_rpc, entry_to_rpc};
+use crate::mapping::{
+    EntryWrite, MARKER_RECYCLE_ORIGIN, RpcEntry, RpcGroup, apply_write, entries_to_rpc,
+    entry_to_rpc, groups_to_rpc,
+};
 use crate::recent::{self, RecentFile};
 use crate::state::{AppState, Session};
 use crate::wifi::{WifiConnectResult, connect as wifi_connect_impl};
@@ -21,6 +27,9 @@ const NO_SESSION: &str = "no hay ninguna bóveda abierta";
 const NO_CONFIG_DIR: &str = "la aplicación no tiene directorio de configuración";
 const ENTRY_NOT_FOUND: &str = "la entrada ya no existe";
 const INVALID_ENTRY_ID: &str = "el identificador de la entrada no es válido";
+const GROUP_NOT_FOUND: &str = "la carpeta ya no existe";
+const INVALID_GROUP_ID: &str = "el identificador de la carpeta no es válido";
+const GROUP_NAME_EMPTY: &str = "la carpeta necesita un nombre";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -785,8 +794,8 @@ pub fn tray_set_menu(
     main: String,
     lock: String,
     quit: String,
-    settings: String,
     docs: String,
+    settings: String,
 ) {
     crate::tray::set_menu(
         &app,
@@ -794,10 +803,30 @@ pub fn tray_set_menu(
             toggle: main,
             lock,
             quit,
-            settings,
             docs,
+            settings,
         },
     );
+}
+
+/// Define si cerrar la ventana la minimiza en vez de salir (ajuste del frontend).
+#[tauri::command]
+pub fn window_set_close_behavior(minimize: bool, state: State<'_, AppState>) {
+    if let Ok(mut flag) = state.close_minimize.lock() {
+        *flag = minimize;
+    }
+}
+
+/// Sincroniza los ajustes que se evalúan en Rust al minimizar la ventana
+/// (WebKitGTK pausa el JS minimizado, el sondeo vive en un hilo nativo).
+#[tauri::command]
+pub fn window_set_minimize_behavior(hide: bool, lock: bool, state: State<'_, AppState>) {
+    if let Ok(mut flag) = state.hide_on_minimize.lock() {
+        *flag = hide;
+    }
+    if let Ok(mut flag) = state.lock_on_minimize.lock() {
+        *flag = lock;
+    }
 }
 
 fn parse_entry_id(id: &str) -> Result<EntryId, String> {
@@ -806,7 +835,59 @@ fn parse_entry_id(id: &str) -> Result<EntryId, String> {
         .map_err(|_| INVALID_ENTRY_ID.to_string())
 }
 
-/// Crea una entrada en el grupo raíz y guarda la bóveda de forma atómica.
+fn parse_group_id(id: &str) -> Result<GroupId, String> {
+    Uuid::parse_str(id)
+        .map(GroupId::from)
+        .map_err(|_| INVALID_GROUP_ID.to_string())
+}
+
+#[tauri::command]
+pub async fn groups_list(state: State<'_, AppState>) -> CommandResult<Vec<RpcGroup>> {
+    let session = lock_session(&state)?;
+    let session = session.as_ref().ok_or_else(|| NO_SESSION.to_string())?;
+    Ok(groups_to_rpc(session.vault.database()))
+}
+
+/// Crea una carpeta (grupo KDBX) dentro de otra o en la raíz y guarda la bóveda.
+#[tauri::command]
+pub async fn group_create(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+    parent: Option<String>,
+) -> CommandResult<RpcGroup> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err(GROUP_NAME_EMPTY.to_string());
+    }
+    let parent_id = parent.as_deref().map(parse_group_id).transpose()?;
+    let mut session = lock_session(&state)?;
+    let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
+
+    let rpc = {
+        let db = session.vault.database_mut();
+        let mut container = match parent_id {
+            Some(parent_id) => db
+                .group_mut(parent_id)
+                .ok_or_else(|| GROUP_NOT_FOUND.to_string())?,
+            None => db.root_mut(),
+        };
+        let mut created = container.add_group();
+        created.name = name.clone();
+        RpcGroup {
+            id: created.id().uuid().to_string(),
+            name,
+            parent: parent_id.map(|parent_id| parent_id.uuid().to_string()),
+        }
+    };
+
+    backup_before_save(&app, &session.vault);
+    session.vault.save().map_err(|error| error.to_string())?;
+    state.watcher.note_saved();
+    Ok(rpc)
+}
+
+/// Crea una entrada en la carpeta pedida (o en la raíz) y guarda la bóveda.
 #[tauri::command]
 pub async fn entry_create(
     app: AppHandle,
@@ -817,10 +898,15 @@ pub async fn entry_create(
     let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
 
     let db = session.vault.database_mut();
-    let mut root = db.root_mut();
-    let mut created = root.add_entry();
+    let mut container = match entry.group.as_deref() {
+        Some(group) => db
+            .group_mut(parse_group_id(group)?)
+            .ok_or_else(|| GROUP_NOT_FOUND.to_string())?,
+        None => db.root_mut(),
+    };
+    let mut created = container.add_entry();
     apply_write(&mut created, &entry);
-    let rpc = entry_to_rpc(&created);
+    let rpc = entry_to_rpc(created.as_ref());
 
     backup_before_save(&app, &session.vault);
     session.vault.save().map_err(|error| error.to_string())?;
@@ -840,12 +926,22 @@ pub async fn entry_update(
     let mut session = lock_session(&state)?;
     let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
 
+    let root_id = session.vault.database().root().id();
     let db = session.vault.database_mut();
     let mut target = db
         .entry_mut(entry_id)
         .ok_or_else(|| ENTRY_NOT_FOUND.to_string())?;
     apply_write(&mut target, &entry);
-    let rpc = entry_to_rpc(&target);
+    let desired = entry
+        .group
+        .as_deref()
+        .map(parse_group_id)
+        .transpose()?
+        .unwrap_or(root_id);
+    if target.parent_mut().id() != desired {
+        target.move_to(desired).map_err(|error| error.to_string())?;
+    }
+    let rpc = entry_to_rpc(target.as_ref());
 
     backup_before_save(&app, &session.vault);
     session.vault.save().map_err(|error| error.to_string())?;
@@ -859,16 +955,40 @@ pub async fn entry_delete(
     app: AppHandle,
     state: State<'_, AppState>,
     id: String,
+    permanent: Option<bool>,
 ) -> CommandResult<()> {
     let entry_id = parse_entry_id(&id)?;
     let mut session = lock_session(&state)?;
     let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
 
     let db = session.vault.database_mut();
-    let target = db
-        .entry_mut(entry_id)
-        .ok_or_else(|| ENTRY_NOT_FOUND.to_string())?;
-    target.remove();
+    let recycle = permanent != Some(true)
+        && db.meta.recyclebin_enabled.unwrap_or(false)
+        && !entry_in_recyclebin(db, entry_id);
+    if recycle {
+        let bin = match recyclebin_group_id(db) {
+            Some(id) => id,
+            None => {
+                let mut root = db.root_mut();
+                let mut created = root.add_group();
+                created.name = RECYCLE_BIN_NAME.to_string();
+                let id = created.id();
+                db.meta.recyclebin_uuid = Some(id.uuid());
+                db.meta.recyclebin_changed = Some(Utc::now().naive_utc());
+                id
+            }
+        };
+        let mut entry = db
+            .entry_mut(entry_id)
+            .ok_or_else(|| ENTRY_NOT_FOUND.to_string())?;
+        let origin = entry.as_ref().parent().id();
+        entry.set_unprotected(MARKER_RECYCLE_ORIGIN, origin.uuid().to_string().as_str());
+        entry.move_to(bin).map_err(|error| error.to_string())?;
+    } else {
+        db.entry_mut(entry_id)
+            .ok_or_else(|| ENTRY_NOT_FOUND.to_string())?
+            .remove();
+    }
 
     backup_before_save(&app, &session.vault);
     session.vault.save().map_err(|error| error.to_string())?;
@@ -876,9 +996,426 @@ pub async fn entry_delete(
     Ok(())
 }
 
+/// Estado de la papelera de reciclaje (grupo especial de KDBX referenciado por los metadatos).
+#[derive(Serialize)]
+pub struct RecycleBinInfo {
+    pub enabled: bool,
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub count: usize,
+}
+
+const RECYCLEBIN_NOT_FOUND: &str = "la bóveda no tiene papelera de reciclaje";
+const RECYCLE_BIN_NAME: &str = "Recycle bin";
+
+/// Identificador del grupo de la papelera, si los metadatos lo referencian.
+fn recyclebin_group_id(db: &Database) -> Option<GroupId> {
+    db.meta.recyclebin_uuid.map(GroupId::from_uuid)
+}
+
+/// Recoge en `out` los ids de las entradas con `tag`, recorriendo el árbol en
+/// modo de solo lectura.
+fn collect_tagged_entry_ids(db: &Database, group_id: GroupId, tag: &str, out: &mut Vec<EntryId>) {
+    let Some(group) = db.group(group_id) else {
+        return;
+    };
+    for id in group.entry_ids() {
+        if db
+            .entry(id)
+            .is_some_and(|entry| entry.tags.iter().any(|current| current == tag))
+        {
+            out.push(id);
+        }
+    }
+    for child in group.group_ids() {
+        collect_tagged_entry_ids(db, child, tag, out);
+    }
+}
+
+/// Reemplaza `tag` por `replacement` (o la elimina si es `None`) en una lista de
+/// tags. Devuelve `true` si la lista contenía la tag.
+fn apply_tag_update(tags: &mut Vec<String>, tag: &str, replacement: Option<&str>) -> bool {
+    if !tags.iter().any(|current| current == tag) {
+        return false;
+    }
+    tags.retain(|current| current != tag);
+    if let Some(new_tag) = replacement {
+        tags.push(new_tag.to_string());
+    }
+    true
+}
+
+/// Renombra o elimina una tag en todas las entradas de la bóveda con una sola
+/// escritura en disco. Devuelve cuántas entradas quedaron afectadas.
+#[tauri::command]
+pub async fn entries_update_tag(
+    _app: AppHandle,
+    state: State<'_, AppState>,
+    tag: String,
+    replacement: Option<String>,
+) -> CommandResult<usize> {
+    let mut session = lock_session(&state)?;
+    let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
+
+    let root_id = session.vault.database().root().id();
+    let mut ids = Vec::new();
+    collect_tagged_entry_ids(session.vault.database(), root_id, &tag, &mut ids);
+
+    let db = session.vault.database_mut();
+    let mut affected = 0;
+    for id in ids {
+        let Some(mut entry) = db.entry_mut(id) else {
+            continue;
+        };
+        if apply_tag_update(&mut entry.tags, &tag, replacement.as_deref()) {
+            affected += 1;
+        }
+    }
+    if affected > 0 {
+        session.vault.save().map_err(|error| error.to_string())?;
+    }
+    Ok(affected)
+}
+
+/// `true` si la entrada vive dentro del grupo de la papelera.
+fn entry_in_recyclebin(db: &Database, entry_id: EntryId) -> bool {
+    let Some(bin) = recyclebin_group_id(db) else {
+        return false;
+    };
+    db.entry(entry_id)
+        .is_some_and(|entry| entry.parent().id() == bin)
+}
+
+/// Entradas y subgrupos directos de la papelera (lo que elimina «vaciar papelera»).
+fn recyclebin_children(db: &Database) -> Option<(Vec<EntryId>, Vec<GroupId>)> {
+    let group = db.group(recyclebin_group_id(db)?)?;
+    Some((group.entry_ids().collect(), group.group_ids().collect()))
+}
+
+/// Devuelve el estado de la papelera del archivo abierto.
+#[tauri::command]
+pub async fn recyclebin_info(state: State<'_, AppState>) -> CommandResult<RecycleBinInfo> {
+    let session = lock_session(&state)?;
+    let session = session.as_ref().ok_or_else(|| NO_SESSION.to_string())?;
+    let db = session.vault.database();
+    let bin = recyclebin_group_id(db);
+    let (name, count) = match bin.and_then(|id| db.group(id)) {
+        Some(group) => (Some(group.name.clone()), group.entry_ids().count()),
+        None => (None, 0),
+    };
+    Ok(RecycleBinInfo {
+        enabled: db.meta.recyclebin_enabled.unwrap_or(false),
+        id: bin.map(|id| id.to_string()),
+        name,
+        count,
+    })
+}
+
+/// Devuelve una entrada de la papelera a su carpeta original (o a la raíz si no se conoce).
+#[tauri::command]
+pub async fn entry_restore(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    group: Option<String>,
+) -> CommandResult<()> {
+    let entry_id = parse_entry_id(&id)?;
+    let mut session = lock_session(&state)?;
+    let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
+
+    let db = session.vault.database_mut();
+    let stored_origin = db
+        .entry(entry_id)
+        .and_then(|entry| entry.get(MARKER_RECYCLE_ORIGIN).map(str::to_owned));
+    let destination = group
+        .as_deref()
+        .and_then(|raw| parse_group_id(raw).ok())
+        .or_else(|| {
+            stored_origin
+                .as_deref()
+                .and_then(|raw| parse_group_id(raw).ok())
+        });
+    let root_id = db.root().id();
+    let destination = match destination {
+        Some(group_id) if db.group(group_id).is_some() => group_id,
+        _ => root_id,
+    };
+    let mut entry = db
+        .entry_mut(entry_id)
+        .ok_or_else(|| ENTRY_NOT_FOUND.to_string())?;
+    entry
+        .move_to(destination)
+        .map_err(|error| error.to_string())?;
+    entry.fields.remove(MARKER_RECYCLE_ORIGIN);
+
+    backup_before_save(&app, &session.vault);
+    session.vault.save().map_err(|error| error.to_string())?;
+    state.watcher.note_saved();
+    Ok(())
+}
+
+/// Vacía la papelera: borra sus entradas y subgrupos directos.
+#[tauri::command]
+pub async fn recyclebin_empty(app: AppHandle, state: State<'_, AppState>) -> CommandResult<()> {
+    let mut session = lock_session(&state)?;
+    let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
+
+    let db = session.vault.database_mut();
+    let (entry_ids, group_ids) = recyclebin_children(db).ok_or(RECYCLEBIN_NOT_FOUND)?;
+    for entry_id in entry_ids {
+        if let Some(entry) = db.entry_mut(entry_id) {
+            entry.remove();
+        }
+    }
+    for group_id in group_ids {
+        if let Some(group) = db.group_mut(group_id) {
+            group.remove();
+        }
+    }
+
+    backup_before_save(&app, &session.vault);
+    session.vault.save().map_err(|error| error.to_string())?;
+    state.watcher.note_saved();
+    Ok(())
+}
+
+/// Cambia el nombre de una carpeta.
+#[tauri::command]
+pub async fn group_rename(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    name: String,
+) -> CommandResult<()> {
+    let group_id = parse_group_id(&id)?;
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(GROUP_NAME_EMPTY.to_string());
+    }
+    let mut session = lock_session(&state)?;
+    let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
+
+    let db = session.vault.database_mut();
+    let mut group = db
+        .group_mut(group_id)
+        .ok_or_else(|| GROUP_NOT_FOUND.to_string())?;
+    group.name = name.to_string();
+
+    backup_before_save(&app, &session.vault);
+    session.vault.save().map_err(|error| error.to_string())?;
+    state.watcher.note_saved();
+    Ok(())
+}
+
+/// Elimina una carpeta con todo su contenido, como KeePassXC.
+#[tauri::command]
+pub async fn group_delete(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> CommandResult<()> {
+    let group_id = parse_group_id(&id)?;
+    let mut session = lock_session(&state)?;
+    let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
+
+    let db = session.vault.database_mut();
+    let group = db
+        .group_mut(group_id)
+        .ok_or_else(|| GROUP_NOT_FOUND.to_string())?;
+    group.remove();
+
+    backup_before_save(&app, &session.vault);
+    session.vault.save().map_err(|error| error.to_string())?;
+    state.watcher.note_saved();
+    Ok(())
+}
+
+/// Clona una carpeta (con sus subcarpetas y entradas) junto a la original.
+#[tauri::command]
+pub async fn group_clone(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> CommandResult<()> {
+    let group_id = parse_group_id(&id)?;
+    let mut session = lock_session(&state)?;
+    let session = session.as_mut().ok_or_else(|| NO_SESSION.to_string())?;
+
+    let db = session.vault.database_mut();
+    let parent_id = match db.group(group_id) {
+        Some(group) => group.parent().map(|parent| parent.id()),
+        None => None,
+    }
+    .ok_or_else(|| GROUP_NOT_FOUND.to_string())?;
+    clone_group(db, group_id, parent_id)?;
+
+    backup_before_save(&app, &session.vault);
+    session.vault.save().map_err(|error| error.to_string())?;
+    state.watcher.note_saved();
+    Ok(())
+}
+
+/// Copia recursiva de una carpeta: nombre, subcarpetas, entradas y tags.
+fn clone_group(
+    db: &mut Database,
+    source_id: GroupId,
+    parent_id: GroupId,
+) -> Result<GroupId, String> {
+    let new_id = {
+        let mut parent = db
+            .group_mut(parent_id)
+            .ok_or_else(|| GROUP_NOT_FOUND.to_string())?;
+        parent.add_group().id()
+    };
+    let (name, child_groups, entry_ids) = {
+        let source = db
+            .group(source_id)
+            .ok_or_else(|| GROUP_NOT_FOUND.to_string())?;
+        (
+            source.name.clone(),
+            source.group_ids().collect::<Vec<GroupId>>(),
+            source.entry_ids().collect::<Vec<EntryId>>(),
+        )
+    };
+    {
+        let mut copy = db
+            .group_mut(new_id)
+            .ok_or_else(|| GROUP_NOT_FOUND.to_string())?;
+        copy.name = name;
+    }
+    for child in child_groups {
+        clone_group(db, child, new_id)?;
+    }
+    for entry_id in entry_ids {
+        let (fields, tags) = match db.entry(entry_id) {
+            Some(entry) => (
+                entry
+                    .fields
+                    .iter()
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                    .collect::<Vec<(String, keepass::db::Value<String>)>>(),
+                entry.tags.clone(),
+            ),
+            None => continue,
+        };
+        let mut parent = db
+            .group_mut(new_id)
+            .ok_or_else(|| GROUP_NOT_FOUND.to_string())?;
+        let mut copy = parent.add_entry();
+        for (key, value) in fields {
+            copy.set(key, value);
+        }
+        copy.tags = tags;
+    }
+    Ok(new_id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use keepass::db::Database;
+
+    #[test]
+    fn apply_tag_update_renombrar_eliminar_y_sin_efecto() {
+        let mut tags = vec!["dev".to_string(), "prod".to_string()];
+        assert!(apply_tag_update(&mut tags, "dev", Some("devops")));
+        assert_eq!(tags, vec!["prod".to_string(), "devops".to_string()]);
+        assert!(apply_tag_update(&mut tags, "prod", None));
+        assert_eq!(tags, vec!["devops".to_string()]);
+        assert!(!apply_tag_update(&mut tags, "fantasma", Some("x")));
+        assert_eq!(tags, vec!["devops".to_string()]);
+    }
+
+    #[test]
+    fn la_papelera_detecta_sus_entradas_y_vaciar_elimina_sus_hijos() {
+        let mut db = Database::new();
+        let bin_id = {
+            let mut root = db.root_mut();
+            let mut bin = root.add_group();
+            bin.name = "Recycle bin".to_string();
+            bin.id()
+        };
+        db.meta.recyclebin_enabled = Some(true);
+        db.meta.recyclebin_uuid = Some(bin_id.uuid());
+
+        let entry_id = {
+            let mut group = db.group_mut(bin_id).expect("papelera");
+            group.add_entry().id()
+        };
+
+        assert!(entry_in_recyclebin(&db, entry_id));
+        let (entries, groups) = recyclebin_children(&db).expect("hijos");
+        assert_eq!(entries, vec![entry_id]);
+        assert!(groups.is_empty());
+
+        let root_id = db.root().id();
+        db.entry_mut(entry_id)
+            .expect("entrada")
+            .move_to(root_id)
+            .expect("mover");
+        assert!(!entry_in_recyclebin(&db, entry_id));
+
+        db.entry_mut(entry_id)
+            .expect("entrada")
+            .move_to(bin_id)
+            .expect("mover");
+        let (entries, groups) = recyclebin_children(&db).expect("hijos");
+        for entry in entries {
+            db.entry_mut(entry).expect("entrada").remove();
+        }
+        for group in groups {
+            db.group_mut(group).expect("grupo").remove();
+        }
+        assert!(recyclebin_children(&db).expect("hijos").0.is_empty());
+    }
+
+    #[test]
+    fn clonar_copia_nombre_hijos_y_entradas_y_eliminar_borra_sola_la_original() {
+        let mut db = Database::new();
+        let base = {
+            let mut root = db.root_mut();
+            let mut group = root.add_group();
+            group.name = "Cikume".to_string();
+            group.id()
+        };
+        let inner = {
+            let mut parent = db.group_mut(base).expect("carpeta cikume");
+            let mut group = parent.add_group();
+            group.name = "srac".to_string();
+            group.id()
+        };
+        {
+            let mut group = db.group_mut(inner).expect("carpeta srac");
+            let mut entry = group.add_entry();
+            entry.set_unprotected(keepass::db::fields::TITLE, "A");
+            entry.tags = vec!["dev".to_string()];
+        }
+
+        let root_id = db.root().id();
+        let copy = clone_group(&mut db, base, root_id).expect("clonar");
+        assert_eq!(db.group(copy).expect("copia").name, "Cikume");
+        let copy_child = db
+            .group(copy)
+            .expect("copia")
+            .group_ids()
+            .next()
+            .expect("subcarpeta");
+        assert_eq!(db.group(copy_child).expect("subcarpeta").name, "srac");
+        let copy_entry = db
+            .group(copy_child)
+            .expect("subcarpeta")
+            .entry_ids()
+            .next()
+            .expect("entrada");
+        let copied = db.entry(copy_entry).expect("entrada copiada");
+        assert_eq!(copied.get(keepass::db::fields::TITLE), Some("A"));
+        assert_eq!(copied.tags, vec!["dev".to_string()]);
+
+        db.group_mut(base).expect("original").remove();
+        assert!(db.group(base).is_none());
+        assert!(db.group(copy).is_some());
+        assert!(db.entry(copy_entry).is_some());
+    }
 
     #[test]
     fn kdf_info_refleja_los_parametros_con_los_que_se_crea_la_boveda() {
