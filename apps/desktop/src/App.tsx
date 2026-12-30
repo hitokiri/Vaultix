@@ -547,14 +547,14 @@ export default function App() {
       // traiga debe marcarse como distinta para que el pull la saneé.
       pairs.push(`${name}=${value}`);
     }
-    return pairs.sort().join("|");
+    return pairs.sort((a, b) => a.localeCompare(b)).join("|");
   }
 
   function tagsToKey(tags: Record<string, string>): string {
     return Object.entries(tags)
       .filter(([name]) => name !== "file-encoding")
       .map(([name, value]) => `${name}=${value}`)
-      .sort()
+      .sort((a, b) => a.localeCompare(b))
       .join("|");
   }
 
