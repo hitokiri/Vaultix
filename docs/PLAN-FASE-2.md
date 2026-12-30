@@ -133,13 +133,67 @@ Key Vault en Rust (más código, más fallos posibles y exige una app registrada
   con progreso y cancelación; los secretos deshabilitados se saltan). Cada secreto crea
   una entrada `api-key` (título = nombre del secreto, `secret` = valor protegido,
   `service` = vault, tag `azure`).
-- [x] Escritura (write-back): formulario «Agregar un secreto a un Key Vault»
-  (`az keyvault secret set --file` con temporal 0600 — el valor nunca pasa por argv); los
-  errores de permisos se muestran tal cual los devuelve Azure.
+- [x] Escritura (write-back): (`az keyvault secret set --file` con temporal 0600 — el
+  valor nunca pasa por argv); los errores de permisos se muestran tal cual los devuelve
+  Azure. El formulario original vivía en la pestaña Azure («Agregar un secreto a un Key
+  Vault»); **movido al formulario de edición `azkv` (pedidos del usuario, 2026-12-29):**
+  la sección «Azure Key Vault» del modo edición reúne suscripción, buscador de vault y
+  «Subir a Azure Key Vault», reutilizando los campos kvVault/kvValue/kvTags de la propia
+  entrada para no repetir campos en la interfaz.
 - [x] Aviso en la UI de que la sesión la gestiona `az` y de que la integración es opcional
   (no afecta el modo sin conexión).
 - [x] Tests: parseo en Rust con fixtures de la forma real del JSON de `az` 2.94 + e2e de
   solo lectura opt-in (`VAULTIX_AZURE_E2E=1`); 6 tests de `AzurePanel` con Tauri mockeado.
+- [x] Buscador de vaults y secretos (pedido del usuario, 2026-12-29): filtro instantáneo
+  por nombre + búsqueda profunda en todos los vaults con caché, progreso y cancelación.
+- [x] Filtro local dentro del vault expandido («Filtrar secretos cargados…») con
+  contador mostrados/total (pedido del usuario, 2026-12-29).
+- [x] Sugerencias (autocomplete) en el filtro de secretos cargados y en el selector de
+  vault del write-back, reemplazado por combobox (pedido del usuario, 2026-12-29).
+- [x] «Cambiar cuenta»: cierra la sesión con `az logout` desde la pestaña para iniciar
+  con otra cuenta (pedido del usuario, 2026-12-29).
+- [x] Plantilla `azkv` (17ª built-in): la importación trae valor, vault de origen,
+  identificador, content type, **tags del KV** (campo + tags de la entrada) y fechas de
+  Azure —creado/actualizado/activo desde/expira (pedido del usuario, 2026-12-29).
+- [x] Actualizar secretos ya importados: badge «importado» + «Actualizar en la app»;
+  «Importar todos» actualiza en vez de duplicar (pedido del usuario, 2026-12-29).
+- [x] Saneo de entradas viejas (capturas desktop+mobile del usuario, 2026-12-30): los
+  `kvTags` persistidos antes del fix todavía traían `file-encoding: utf-8` (visible en
+  desktop y en KeePassDX/mobile, que leen el KDBX directo). Ahora `handleSaveEntry`
+  quita esa línea vía `stripFileEncodingTags` (lib/format.ts) y la comparación del pull
+  deja de filtrar el lado local, así una entrada vieja se marca como distinta y el pull
+  la sanea al guardar.
+- [x] `file-encoding` fuera del ciclo de vida (reporte del usuario, 2026-12-29): el CLI
+  `az` stampa `file-encoding=utf-8` en todo `secret set --file` de forma incondicional
+  (`_validators.py`: `tags.update({'file-encoding': encoding})`), sin flag para evitarlo.
+  Vaultix ahora la elimina automáticamente tras escribir (un `set-attributes` best-effort
+  con las tags de la entrada; mapa vacío ⇒ `--tags ""` limpia todo) y la ignora al
+  comparar (pull), fusionar (merge de tags-only) y formatear (`formatAzureTags`), para
+  que no quede en los secretos ni ensucie las comparaciones.
+- [x] Fixes de tags en la escritura (reporte del usuario, 2026-12-29): (1) `az` parsea
+  `--tags` como lista de argumentos (`nargs='*'`, un `key=value` por argumento); antes se
+  pasaban todos unidos por espacios en un solo argumento y az los tomaba como UN tag con
+  valor basura — ahora cada par va como argumento propio. (2) Si el valor no cambió y solo
+  cambiaron las tags, no se crea versión nueva: se fusionan las tags locales con las de la
+  cloud y se actualizan en la versión actual con el comando nuevo `azure_secret_set_attributes`
+  (`az keyvault secret set-attributes`, PATCH a la última versión); si todo coincide, aviso
+  de «ya sincronizado».
+- [x] Comparación y actualización desde la cloud (pedido del usuario, 2026-12-29): botón
+  «Comparar y actualizar desde Azure» en el formulario de edición `azkv`; compara valor,
+  tags, content type, identificador y fechas con `azure_secret_get` y, si difieren,
+  sobrescribe el borrador con lo que hay en la cloud (la cloud es la fuente de verdad).
+- [x] Relleno post-subida (pedido del usuario, 2026-12-29): tras un `secret set` exitoso se
+  vuelve a leer el secreto (`azure_secret_get`) y se rellenan en el borrador Identificador,
+  Content type, fechas y Tags (incluye `file-encoding`); el botón de copiar del valor
+  también existe en el formulario de edición.
+- [x] Selectores de suscripción y buscador de Key Vault en el formulario de edición `azkv`
+  (pedido del usuario, 2026-12-29): igual que en la importación, escriben el campo
+  `kvVault` de la entrada para no repetir campos de destino en la interfaz.
+- [x] Etiquetas en el write-back (pedido del usuario, 2026-12-29): campo **Tags de la
+  entrada** (`kvTags`, pares nombre: valor, uno por línea), enviados con `--tags` (pares
+  `k=v` separados por espacios; sin espacios permitidos en nombre ni valor).
+  El CLI `az` agrega solo la etiqueta `file-encoding` (utf-8 por defecto) en todo
+  `secret set --file` (`_validators.py:128`), independiente de Vaultix.
 - [ ] **Pendiente (usuario):** verificación real en su host con vaults propios (leer valores
   y escribir secretos no se ejecutó aquí para no tocar KV reales).
 

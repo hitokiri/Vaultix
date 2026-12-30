@@ -376,14 +376,56 @@ Qué podés hacer desde la pestaña:
 - **Explorar:** elegí la suscripción (la predeterminada puede no tener vaults), ve los
   Key Vaults a los que tenés acceso y expandí cada uno para ver sus secretos (nombre y
   estado; los valores no se leen hasta que importás).
+- **Buscar:** el campo «Buscar vaults y secretos…» filtra al instante por nombre de vault
+  y de secreto (los vaults con coincidencias muestran un contador); si los secretos aún no
+  están listados, «Buscar secretos en todos los vaults» explora los que faltan —con
+  progreso, cancelación y caché— y marca los vaults coincidentes.
+- **Filtrar dentro de un vault:** al expandir un Key Vault aparece «Filtrar secretos
+  cargados…» — estrecha de forma instantánea la lista ya descargada (con contador
+  `mostrados/total`), útil en vaults con muchos secretos; no vuelve a consultar Azure.
+  Al escribir aparecen **sugerencias** con nombres de secretos cargados; elegir una deja
+  el filtro en ese nombre.
+- **Cambiar de cuenta:** «Cambiar cuenta» cierra la sesión de Azure CLI (`az logout`) y
+  vuelve a mostrar el botón de inicio de sesión para elegir otra cuenta en el navegador.
 - **Importar:** uno por uno, todos los de un vault o todos los de todos los vaults
   (secuencial, con progreso y cancelación; los secretos deshabilitados se saltan). Cada
-  secreto crea una entrada con la plantilla *API key / token*: título = nombre del
-  secreto, `Secret` = valor (protegido y copiable), `Servicio` = nombre del vault y la
-  etiqueta `azure`.
-- **Agregar secretos:** formulario (vault, nombre y valor) que crea o actualiza un
-  secreto en Azure. Requiere permisos de escritura en el vault de destino (p. ej. el rol
-  *Key Vault Secrets Officer*); si no los tenés, se muestra el error de Azure tal cual.
+  secreto crea una entrada con la plantilla *Secreto de Azure Key Vault*: valor
+  protegido y copiable, Key Vault de origen, identificador (URL), content type, las
+  **etiquetas (tags) del secreto** —como campo `Tags` y como tags de la entrada— y las
+  fechas de Azure (creado, actualizado, activo desde y expira).
+- **Actualizar:** si el secreto ya está importado (badge «importado»), el botón
+  «Actualizar en la app» vuelve a leerlo desde Azure y actualiza la entrada;
+  «Importar todos» también actualiza las ya importadas en vez de duplicar.
+- **Subir secretos a Azure:** el formulario de edición de una entrada con plantilla
+  *Azure Key Vault secret* tiene la sección «Azure Key Vault»: selectores de
+  **Suscripción** y un buscador de **Key Vault** (como en la importación) que fijan el
+  campo *Key Vault* de la entrada y guardan también la suscripción elegida (se usa al
+  subir para pedir el token en el tenant correcto), y el botón «Subir a Azure Key
+  Vault» escribe el valor actual (campo *Valor del secreto*) en ese Key Vault, con las
+  etiquetas del campo *Tags* (pares nombre: valor, uno por línea), vía
+  `az keyvault secret set --tags`. Requiere permisos de escritura en el vault de destino
+  (p. ej. el rol *Key Vault Secrets Officer*); si no los tenés, se muestra el error de
+  Azure tal cual. Ojo: el CLI `az` agrega la etiqueta `file-encoding` (utf-8 por
+  defecto) en todo `secret set --file` y no se puede evitar desde ahí; Vaultix la
+  **elimina automáticamente** justo después de escribir y la ignora al comparar y
+  fusionar tags, así que no queda en tus secretos ni ensucia las comparaciones.
+  Las entradas guardadas antes de este cambio se sanean solas: Vaultix quita la línea
+  `file-encoding` del campo *Tags* al guardar la entrada (o al usar «Comparar y
+  actualizar desde Azure» y guardar). Como KeePassDX y el mobile leen el KDBX directo,
+  el tag desaparece de ahí al volver a sincronizar el vault.
+  Si el valor no cambió y solo modificaste las etiquetas, **no se crea una versión
+  nueva**: Vaultix las fusiona con las que ya existen en la cloud y las actualiza en la
+  versión actual vía `az keyvault secret set-attributes` (avisa «Etiquetas actualizadas
+  en la versión actual…»); si además las tags coinciden, avisa que el secreto ya está
+  sincronizado.
+  Tras una subida exitosa, Vaultix vuelve a leer el secreto y rellena en el formulario
+  Identificador, Content type, fechas y Tags (incluida la `file-encoding`); se guardan al
+  pulsar «Guardar cambios». El botón de copiar del valor también funciona en el
+  formulario de edición.
+  El botón «Comparar y actualizar desde Azure» compara la entrada local con el secreto de
+  Azure (valor, etiquetas, content type, identificador y fechas): si coinciden avisa, y si
+  difieren sobrescribe los campos del formulario con lo que hay en la cloud (la cloud es la
+  fuente de verdad). Los cambios se guardan al pulsar «Guardar cambios».
 
 Los valores solo salen de tu equipo a través de Azure CLI cuando importás (leer) o
 agregás (escribir), y los secretos importados quedan cifrados en el `.kdbx` abierto.

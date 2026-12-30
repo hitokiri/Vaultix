@@ -69,7 +69,7 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   hotkey global de Auto-Type (`CommandOrControl+Alt+A`, best-effort: si el SO lo
   rechaza la app sigue funcionando), y construye el icono de la bandeja del sistema
   (`tray.rs`, best-effort: sin bandeja disponible la app sigue solo con ventana).
-- `invoke_handler` registra los 39 comandos de la tabla siguiente.
+- `invoke_handler` registra los 40 comandos de la tabla siguiente.
 
 ### 3.2 Comandos Tauri (RPC frontend ↔ backend)
 
@@ -103,11 +103,12 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
 | `passkey_revoke` | Elimina una credencial del sidecar; si no queda ninguna, borra el sidecar. |
 | `azure_status` | Estado de la integración opcional con Azure Key Vault: si está instalado `az` y la sesión (`az account show` → cuenta, suscripción, tenant). |
 | `azure_login` | Ejecuta `az login` (abre el navegador del sistema y bloquea hasta completar la autenticación) y devuelve el nuevo estado. |
+| `azure_logout` | Cierra la sesión de Azure CLI (`az logout`) para iniciar con otra cuenta; devuelve el nuevo estado. |
 | `azure_subscriptions` | Suscripciones de la cuenta (`az account list`). |
 | `azure_vaults_list` | Key Vaults accesibles de una suscripción (`az keyvault list --subscription`); sin parámetro → suscripción actual. |
 | `azure_secrets_list` | Metadatos de los secretos de un vault (`az keyvault secret list`): nombre, enabled y contentType — sin valores. |
-| `azure_secret_get` | Valor de un secreto (`az keyvault secret show`); solo se usa al importar. |
-| `azure_secret_set` | Crea/actualiza un secreto (`az keyvault secret set --file` con temporal 0600: el valor nunca pasa por argv). |
+| `azure_secret_get` | Valor y metadatos de un secreto (`az keyvault secret show`): tags, content type, fechas (created/updated/activation/expires) e identificador; se usa al importar y al actualizar. |
+| `azure_secret_set` | Crea/actualiza un secreto (`az keyvault secret set --file` con temporal 0600: el valor nunca pasa por argv). Lo invoca el formulario de edición (`EntryEdit`) cuando la plantilla es `azkv` («Subir a Azure Key Vault»). |
 
 ### 3.3 Eventos Tauri (backend → frontend)
 
@@ -169,7 +170,7 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   en el sidecar `<vault>.vaultix`. Emite `passkey-enroll-done`/`passkey-unlock-done`/
   `passkey-diagnose-done`; `passkey_cancel` aborta el flujo en curso.
 - **`azure.rs`** — integración opcional con Azure Key Vault vía Azure CLI: la sesión la
-  gestiona `az login` (Vaultix no guarda credenciales de Azure); `status`/`login`/
+  gestiona `az login` (Vaultix no guarda credenciales de Azure); `status`/`login`/`logout`/
   `subscriptions`/`vaults_list`/`secrets_list`/`secret_get`/`secret_set` con parseo puro
   testeable (fixtures del JSON real de `az` 2.94) y fallback `az`→`az.cmd` en Windows;
   los valores de secretos se escriben con `--file` desde un temporal 0600 borrado al
@@ -198,7 +199,7 @@ spikes/ (excluidos del workspace)      kdbx-roundtrip, yubikey-mock,
   `passwordGenerator.ts` (`crypto.getRandomValues` sin sesgo de módulo), `wifiQr.ts`
   (payload `WIFI:`), `i18n.tsx`/`strings.en.ts`, `theme.tsx`, `updater.ts`,
   `format.ts`, `id.ts`.
-- **`data/`** — `templates.ts` (16 plantillas built-in + 5 categorías), `mockVault.ts`
+- **`data/`** — `templates.ts` (17 plantillas built-in + 5 categorías), `mockVault.ts`
   y `files.ts` (fixtures **solo de tests**; la app real no tiene camino mock).
 
 Claves de `localStorage`: `vaultix.settings`, `vaultix.lang`, `vaultix.theme`,

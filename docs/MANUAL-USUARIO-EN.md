@@ -359,13 +359,55 @@ What you can do from the tab:
 - **Browse:** pick the subscription (the default one may have no vaults), see the Key
   Vaults you have access to and expand each one to view its secrets (name and state;
   values are not read until you import them).
+- **Search:** the "Search vaults and secrets…" field filters instantly by vault name and
+  secret name (vaults with matches show a counter); if the secrets are not listed yet,
+  "Search secrets in all vaults" scans the remaining ones —with progress, cancel and
+  caching— and flags the matching vaults.
+- **Filter within a vault:** expanding a Key Vault shows "Filter loaded secrets…" —
+  it instantly narrows the already-downloaded list (with a `shown/total` counter),
+  handy for vaults with many secrets; it does not query Azure again. Typing shows
+  **suggestions** from the loaded secret names; picking one sets the filter to it.
+- **Switch account:** "Switch account" closes the Azure CLI session (`az logout`) and
+  shows the sign-in button again so you can pick another account in the browser.
 - **Import:** one by one, every secret of a vault, or every secret of every vault
   (sequential, with progress and cancel; disabled secrets are skipped). Each secret
-  creates an entry with the *API key / token* template: title = secret name, `Secret` =
-  value (protected and copyable), `Service` = vault name and the `azure` tag.
-- **Add secrets:** a form (vault, name and value) that creates or updates a secret in
-  Azure. Requires write permissions on the target vault (e.g. the *Key Vault Secrets
-  Officer* role); if you lack them, Azure's error is shown verbatim.
+  creates an entry with the *Azure Key Vault secret* template: protected and copyable
+  value, source Key Vault, identifier (URL), content type, the secret's **tags** (as a
+  `Tags` field and as entry tags) and Azure dates (created, updated, active from and
+  expires).
+- **Update:** if a secret is already imported (the «imported» badge), the «Update in
+  the app» button reads it from Azure again and updates the entry; «Import all» also
+  updates already-imported ones instead of duplicating.
+- **Upload secrets to Azure:** the edit form of an entry with the *Azure Key Vault
+  secret* template has the «Azure Key Vault» section: **Subscription** and **Key Vault**
+  pickers (like the import flow) that fill the entry's *Key Vault* field and also store
+  the chosen subscription (used when uploading so the token is requested in the right
+  tenant), and the «Upload to Azure Key Vault» button writes the entry's current value
+  (the *Secret value* field) to that Key Vault, with the tags from the *Tags* field
+  (name: value pairs, one per line), via `az keyvault secret set --tags`. Requires write
+  permissions on the target vault (e.g. the *Key Vault Secrets Officer* role); if you
+  lack them, Azure's error is shown verbatim. Note: the `az` CLI always stamps the
+  `file-encoding` tag (utf-8 by default) on every `secret set --file` and it cannot be
+  suppressed there; Vaultix **removes it automatically** right after writing and ignores
+  it when comparing and merging tags, so it never ends up on your secrets or pollutes
+  comparisons.
+  Entries saved before this change are cleaned up automatically: Vaultix drops the
+  `file-encoding` line from the *Tags* field when you save the entry (or when you use
+  «Compare and update from Azure» and save). KeePassDX and mobile read the KDBX
+  directly, so the tag disappears from there once you re-sync the vault.
+  If the value did not change and you only modified the tags, **no new version is
+  created**: Vaultix merges them with the ones already in the cloud and updates them on
+  the current version via `az keyvault secret set-attributes` (it announces «Tags
+  updated on the current version…»); if the tags also match, it announces the secret is
+  already in sync.
+  After a successful upload, Vaultix re-reads the secret and
+  fills the form's Identifier, Content type, dates and Tags fields (including
+  `file-encoding`); they are stored when you press «Save changes». The value's copy
+  button also works in the edit form.
+  The «Compare and update from Azure» button compares the local entry with the Azure
+  secret (value, tags, content type, identifier and dates): if they match it says so,
+  and if they differ it overwrites the form's fields with the cloud's values (the cloud
+  is the source of truth). Changes are stored when you press «Save changes».
 
 Values only leave your machine through Azure CLI when you import (read) or add (write),
 and imported secrets stay encrypted in the open `.kdbx`.
