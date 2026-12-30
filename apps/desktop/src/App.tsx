@@ -374,6 +374,24 @@ export default function App() {
     writeIdleLockMinutes(minutes);
   }
 
+  /** Refresca la lista tras importar secretos desde Azure Key Vault. */
+  async function handleAzureImported(count: number) {
+    try {
+      const entries = await entriesList();
+      setVault((current) => ({ ...current, entries: mapRpcEntries(entries) }));
+      setSelectedId((current) =>
+        entries.some((entry) => entry.id === current) ? current : entries[0]?.id ?? null,
+      );
+      showToast(
+        count === 1
+          ? t("1 entrada importada de Azure Key Vault.")
+          : t("{count} entradas importadas de Azure Key Vault.", { count }),
+      );
+    } catch (error) {
+      showToast(errorMessage(error), "info");
+    }
+  }
+
   const fieldSuggestions = useMemo(
     () => buildSuggestions(vault.entries, vault.templates),
     [vault.entries, vault.templates],
@@ -1071,6 +1089,8 @@ export default function App() {
           onEnrollPasskey={() => void handleEnrollPasskey()}
           onRevokePasskey={(credentialId) => void handleRevokePasskey(credentialId)}
           onDiagnosePasskey={() => void handleDiagnosePasskey()}
+          templates={vault.templates}
+          onAzureImported={(count) => void handleAzureImported(count)}
         />
       ) : null}
 

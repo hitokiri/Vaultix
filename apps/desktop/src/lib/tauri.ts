@@ -301,6 +301,76 @@ export function passkeyRevoke(vaultPath: string, credentialId: string): Promise<
   return invoke("passkey_revoke", { vaultPath, credentialId });
 }
 
+export interface AzureStatus {
+  installed: boolean;
+  loggedIn: boolean;
+  account: string | null;
+  subscription: string | null;
+  tenant: string | null;
+}
+
+export interface AzureSubscription {
+  name: string;
+  id: string;
+  isDefault: boolean;
+  state: string;
+}
+
+export interface AzureVault {
+  name: string;
+  location: string | null;
+  resourceGroup: string | null;
+}
+
+export interface AzureSecretMeta {
+  name: string;
+  enabled: boolean;
+  contentType: string | null;
+}
+
+export function azureStatus(): Promise<AzureStatus> {
+  return invoke<AzureStatus>("azure_status");
+}
+
+export function azureLogin(): Promise<AzureStatus> {
+  return invoke<AzureStatus>("azure_login");
+}
+
+export function azureSubscriptions(): Promise<AzureSubscription[]> {
+  return invoke<AzureSubscription[]>("azure_subscriptions");
+}
+
+export function azureVaultsList(subscription?: string | null): Promise<AzureVault[]> {
+  return invoke<AzureVault[]>("azure_vaults_list", { subscription: subscription ?? null });
+}
+
+export function azureSecretsList(
+  vault: string,
+  subscription?: string | null,
+): Promise<AzureSecretMeta[]> {
+  return invoke<AzureSecretMeta[]>("azure_secrets_list", {
+    vault,
+    subscription: subscription ?? null,
+  });
+}
+
+export function azureSecretGet(
+  vault: string,
+  name: string,
+  subscription?: string | null,
+): Promise<string> {
+  return invoke<string>("azure_secret_get", { vault, name, subscription: subscription ?? null });
+}
+
+export function azureSecretSet(
+  vault: string,
+  name: string,
+  value: string,
+  subscription?: string | null,
+): Promise<void> {
+  return invoke("azure_secret_set", { vault, name, value, subscription: subscription ?? null });
+}
+
 export async function pickKdbxFile(): Promise<string | null> {
   const selected = await open({
     multiple: false,

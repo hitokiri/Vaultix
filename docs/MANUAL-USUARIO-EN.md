@@ -340,6 +340,36 @@ Settings → **Data** moves vault content in and out of Vaultix:
 Import does not merge or drop duplicates: it appends new entries and saves the vault
 (with an automatic backup if enabled in Settings → General).
 
+### Azure Key Vault (optional)
+
+Settings → **Azure Key Vault** connects Vaultix to Azure Key Vault optionally through
+**Azure CLI** (`az`). The session is managed by Azure CLI: clicking "Sign in to Azure"
+opens the browser and `az` stores the session on your machine. **Vaultix does not keep
+Azure credentials** and the integration does not affect offline mode: if you never open
+the tab, nothing happens.
+
+Requirements:
+
+- [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) installed (the
+  tab guides you if it is missing).
+- An active session: "Sign in to Azure" from the tab or `az login` in a terminal.
+
+What you can do from the tab:
+
+- **Browse:** pick the subscription (the default one may have no vaults), see the Key
+  Vaults you have access to and expand each one to view its secrets (name and state;
+  values are not read until you import them).
+- **Import:** one by one, every secret of a vault, or every secret of every vault
+  (sequential, with progress and cancel; disabled secrets are skipped). Each secret
+  creates an entry with the *API key / token* template: title = secret name, `Secret` =
+  value (protected and copyable), `Service` = vault name and the `azure` tag.
+- **Add secrets:** a form (vault, name and value) that creates or updates a secret in
+  Azure. Requires write permissions on the target vault (e.g. the *Key Vault Secrets
+  Officer* role); if you lack them, Azure's error is shown verbatim.
+
+Values only leave your machine through Azure CLI when you import (read) or add (write),
+and imported secrets stay encrypted in the open `.kdbx`.
+
 ---
 
 ## 8. Backups

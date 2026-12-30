@@ -78,6 +78,10 @@ del visor de documentación de la app.
 - Sidebar con categorías, favoritos, etiquetas y contadores; búsqueda por título, etiquetas y
   campos no sensibles; atajo `⌘K` / `Ctrl+K`.
 - Plantilla Wi-Fi con código QR `WIFI:` y conexión automática de la red (nmcli/netsh/CoreWLAN).
+- Integración opcional con **Azure Key Vault** a través de Azure CLI: explorar los vaults y
+  los secretos a los que se tiene acceso, importarlos como entradas de tipo API key y
+  escribir secretos de vuelta; la sesión la gestiona `az login` y Vaultix nunca guarda
+  credenciales de Azure.
 - Login con contraseña maestra, keyfile opcional (raw/hex) y desbloqueo con passkey del teléfono real (WebAuthn PRF); YubiKey simulado.
 - UI responsive con i18n ES/EN (detección del idioma del sistema + toggle manual) y tema
   claro/oscuro persistido, aplicados a toda la app incluida la pantalla de bloqueo.

@@ -83,6 +83,9 @@ with 16 screenshots in `docs/img/` (ES/EN) that also render inside the app's doc
   fields; `⌘K` / `Ctrl+K` shortcut.
 - Wi-Fi template with a `WIFI:` QR code and automatic network connection
   (nmcli/netsh/CoreWLAN).
+- Optional **Azure Key Vault** integration through Azure CLI: browse the vaults and
+  secrets you can access, import them as API-key entries and write secrets back; the
+  session is managed by `az login` and Vaultix never stores Azure credentials.
 - Login with master password and optional keyfile (raw/hex) plus real phone-passkey unlock (WebAuthn PRF); YubiKey simulated.
 - Responsive UI with ES/EN i18n (system-language detection + manual toggle) and a persisted
   light/dark theme, applied across the whole app including the lock screen.

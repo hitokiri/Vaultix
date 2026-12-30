@@ -1,8 +1,9 @@
 # Plan — Fase 2: llaves de hardware, cierre de interoperabilidad y release público
 
 > **Estado: acordado (2026-12-29).** Alcance, orden de hitos y las cuatro decisiones de §5
-> resueltas con el usuario. La Fase 2 no arranca hasta cerrar la Fase 1 (M1: KeePassDX) o una
-> decisión explícita de cerrarla solo con la verificación de KeePassXC.
+> resueltas con el usuario. La Fase 1 quedó cerrada el 2026-12-29 con decisión explícita:
+> solo verificación de KeePassXC (12/13 escenarios); KeePassDX queda como verificación
+> opcional del usuario y no bloquea la Fase 2.
 
 ## 1. Punto de partida
 
@@ -42,10 +43,12 @@ Fase 1). Los números de milestone quedan estables; no renumerar.
 
 ### M1 — Cierre de la Fase 1 (prerrequisito, no cuenta como trabajo de Fase 2)
 
-- [ ] KeePassDX en Android: marcar los escenarios 2, 3, 4, 5, 7, 8, 9, 10, 12, 13 de
-  `docs/INTEROP-MATRIZ.md` con las bóvedas desechables de `/tmp/opencode/interop/`.
-- [ ] Mover M5 a completada en `docs/PLAN-FASE-1.md` (o decisión explícita de cerrar solo con
-  KeePassXC).
+- [ ] KeePassDX en Android (opcional, ya no bloquea): marcar los escenarios 2, 3, 4, 5, 7, 8,
+  9, 10, 12, 13 de `docs/INTEROP-MATRIZ.md` con las bóvedas desechables de
+  `/tmp/opencode/interop/` cuando el usuario tenga el dispositivo a mano.
+- [x] Mover M5 a completada en `docs/PLAN-FASE-1.md`. **Hecho (2026-12-29): decisión
+  explícita de cerrar la Fase 1 solo con la verificación de KeePassXC (12/13 escenarios);
+  M5 marcada como completada.**
 
 ### M2 — Cierre de interoperabilidad (parity KeePassXC)
 
@@ -111,6 +114,35 @@ Fase 1). Los números de milestone quedan estables; no renumerar.
   para poder abrirla desde el menú; copiar reutiliza `handleCopy` y eliminar el
   `ConfirmDialog` existente.**
 
+### M7 — Integración con Azure Key Vault (opcional, agregado 2026-12-29)
+
+Alcance acordado con el usuario (2026-12-29): integración vía **Azure CLI (`az`)** — la
+sesión la gestiona `az login` (interactivo, navegador); Vaultix no guarda credenciales de
+Azure. Alternativa descartada tras evaluarla: implementar OAuth device-code + REST de
+Key Vault en Rust (más código, más fallos posibles y exige una app registrada en Entra ID;
+`az` ya resuelve sesión, RBAC y JSON). Medido en el host del usuario: 7 suscripciones,
+102 vaults en 3 de ellas (la default tiene 0 → el selector de suscripción es imprescindible).
+
+- [x] Panel de estado: detección de `az` (con guía de instalación) y de sesión
+  (`az account show`); botón «Iniciar sesión en Azure» (`az login` bloquea hasta que el
+  navegador termina).
+- [x] Selector de suscripción (`az account list`) y listado de Key Vaults accesibles
+  (`az keyvault list --subscription`) con sus secretos (`az keyvault secret list`; no se
+  leen valores salvo al importar).
+- [x] Importación: uno por uno, todos por vault o todos por todos los vaults (secuencial,
+  con progreso y cancelación; los secretos deshabilitados se saltan). Cada secreto crea
+  una entrada `api-key` (título = nombre del secreto, `secret` = valor protegido,
+  `service` = vault, tag `azure`).
+- [x] Escritura (write-back): formulario «Agregar un secreto a un Key Vault»
+  (`az keyvault secret set --file` con temporal 0600 — el valor nunca pasa por argv); los
+  errores de permisos se muestran tal cual los devuelve Azure.
+- [x] Aviso en la UI de que la sesión la gestiona `az` y de que la integración es opcional
+  (no afecta el modo sin conexión).
+- [x] Tests: parseo en Rust con fixtures de la forma real del JSON de `az` 2.94 + e2e de
+  solo lectura opt-in (`VAULTIX_AZURE_E2E=1`); 6 tests de `AzurePanel` con Tauri mockeado.
+- [ ] **Pendiente (usuario):** verificación real en su host con vaults propios (leer valores
+  y escribir secretos no se ejecutó aquí para no tocar KV reales).
+
 ## 4. Fuera de alcance salvo decisión explícita posterior
 
 - Extensión de navegador, sync LAN/la nube y las pestañas Integration / Server-Service de KeePassXC.
@@ -141,9 +173,7 @@ en CI), más:
 
 ## 7. Backlog vivo — candidatos a fases futuras (sin milestone asignado)
 
-- [ ] **Integración con Azure Key Vault** (pedido del usuario, 2026-12-29): conectar Vaultix con
-  los KV de Azure. Alcance por definir antes de asignar milestone: ¿sync/backup de la bóveda
-  `.kdbx` dentro de un KV? ¿lectura/escritura de secretos individuales? ¿autenticación
-  (managed identity / service principal)? Restricciones conocidas: el crate `keepass` solo
-  expone `Value<String>` (sin binarios) y la app es local-first sin dependencias de nube —
-  cualquier integración debe ser opt-in y no romper el modo offline.
+- [x] ~~**Integración con Azure Key Vault** (pedido del usuario, 2026-12-29)~~ ✅
+  **Promovida a M7 (2026-12-29): alcance acordado con el usuario — listar vía Azure CLI
+  los vaults accesibles y sus secretos, importar uno por uno / todos / por todos, y
+  write-back con permisos; opt-in y sin romper el modo offline. Ver §3 M7.**

@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Activity, Fingerprint, KeyRound, Trash2, X } from "lucide-react";
+import { AzurePanel } from "./AzurePanel";
+import type { Template } from "../types";
 import { sshAgentStart, sshAgentStatus, sshAgentStop, type AgentStatus } from "../lib/tauri";
 import type { PasskeyInfo } from "../lib/tauri";
 import { useI18n, type Language } from "../lib/i18n";
@@ -16,7 +18,7 @@ import { formatShortcut, isMacPlatform, CLIPBOARD_CLEAR_OPTIONS, DEFAULT_SETTING
 import type { DoubleClickAction, FontSize, Settings, ToolbarButtonStyle } from "../lib/settings";
 import { IDLE_LOCK_DEFAULT_MINUTES, IDLE_LOCK_OPTIONS } from "../lib/idleLock";
 
-type TabId = "general" | "security" | "shortcuts" | "entries" | "ui" | "data";
+type TabId = "general" | "security" | "shortcuts" | "entries" | "ui" | "data" | "azure";
 type ShortcutId =
   | "focusSearch"
   | "lockVault"
@@ -35,6 +37,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "entries", label: "Gestión de entradas" },
   { id: "ui", label: "Interfaz" },
   { id: "data", label: "Datos" },
+  { id: "azure", label: "Azure Key Vault" },
 ];
 
 const SHORTCUT_ROWS: { id: ShortcutId; label: string; hint: string }[] = [
@@ -73,6 +76,8 @@ interface SettingsModalProps {
   onEnrollPasskey: () => void;
   onRevokePasskey: (credentialId: string) => void;
   onDiagnosePasskey: () => void;
+  templates: Template[];
+  onAzureImported: (count: number) => void;
 }
 
 export function SettingsModal({
@@ -87,6 +92,8 @@ export function SettingsModal({
   onEnrollPasskey,
   onRevokePasskey,
   onDiagnosePasskey,
+  templates,
+  onAzureImported,
 }: SettingsModalProps) {
   const { t, lang, setLanguage } = useI18n();
   const { theme, setTheme } = useTheme();
@@ -969,6 +976,10 @@ export function SettingsModal({
                 </div>
               </div>
             </>
+          ) : null}
+
+          {tab === "azure" ? (
+            <AzurePanel templates={templates} onImported={onAzureImported} />
           ) : null}
         </div>
 

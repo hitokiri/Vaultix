@@ -357,6 +357,37 @@ Ajustes → **Datos** mueve el contenido de la bóveda fuera y dentro de Vaultix
 La importación no fusiona ni descarta duplicados: añade entradas nuevas y guarda la
 bóveda (con copia de seguridad automática si está activada en Ajustes → General).
 
+### Azure Key Vault (opcional)
+
+Ajustes → **Azure Key Vault** conecta Vaultix con Azure Key Vault de forma opcional a
+través de **Azure CLI** (`az`). La sesión la gestiona Azure CLI: al pulsar «Iniciar
+sesión en Azure» se abre el navegador y `az` guarda la sesión en tu equipo. **Vaultix no
+guarda credenciales de Azure** y la integración no afecta el modo sin conexión: si no
+usás la pestaña, no ocurre nada.
+
+Requisitos:
+
+- [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) instalado (la
+  pestaña te guía si falta).
+- Sesión activa: «Iniciar sesión en Azure» desde la pestaña o `az login` en una terminal.
+
+Qué podés hacer desde la pestaña:
+
+- **Explorar:** elegí la suscripción (la predeterminada puede no tener vaults), ve los
+  Key Vaults a los que tenés acceso y expandí cada uno para ver sus secretos (nombre y
+  estado; los valores no se leen hasta que importás).
+- **Importar:** uno por uno, todos los de un vault o todos los de todos los vaults
+  (secuencial, con progreso y cancelación; los secretos deshabilitados se saltan). Cada
+  secreto crea una entrada con la plantilla *API key / token*: título = nombre del
+  secreto, `Secret` = valor (protegido y copiable), `Servicio` = nombre del vault y la
+  etiqueta `azure`.
+- **Agregar secretos:** formulario (vault, nombre y valor) que crea o actualiza un
+  secreto en Azure. Requiere permisos de escritura en el vault de destino (p. ej. el rol
+  *Key Vault Secrets Officer*); si no los tenés, se muestra el error de Azure tal cual.
+
+Los valores solo salen de tu equipo a través de Azure CLI cuando importás (leer) o
+agregás (escribir), y los secretos importados quedan cifrados en el `.kdbx` abierto.
+
 ---
 
 ## 8. Copias de seguridad

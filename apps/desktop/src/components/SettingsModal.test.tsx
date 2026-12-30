@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../test/renderWithProviders";
 import { SettingsModal } from "./SettingsModal";
+import { BUILTIN_TEMPLATES } from "../data/templates";
 import { DEFAULT_SETTINGS, SETTINGS_KEY } from "../lib/settings";
 import type { Settings } from "../lib/settings";
 import { backupSettingsGet, backupSettingsSet, vaultKdfInfo, vaultTransformKdf } from "../lib/tauri";
@@ -43,6 +44,8 @@ function renderModal(
       onEnrollPasskey={onEnrollPasskey}
       onRevokePasskey={onRevokePasskey}
       onDiagnosePasskey={onDiagnosePasskey}
+      templates={BUILTIN_TEMPLATES}
+      onAzureImported={vi.fn()}
     />,
   );
   return {
@@ -90,7 +93,7 @@ afterEach(() => {
 });
 
 describe("SettingsModal", () => {
-  it("muestra las cinco pestañas y los parámetros del KDF en General", async () => {
+  it("muestra las pestañas y los parámetros del KDF en General", async () => {
     renderModal();
 
     expect(screen.getByRole("tab", { name: "General" })).toBeInTheDocument();
@@ -98,6 +101,7 @@ describe("SettingsModal", () => {
     expect(screen.getByRole("tab", { name: "Atajos" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Gestión de entradas" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Interfaz" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Azure Key Vault" })).toBeInTheDocument();
 
     expect(await screen.findByText("Argon2id")).toBeInTheDocument();
     expect(screen.getByText("2 iteraciones")).toBeInTheDocument();

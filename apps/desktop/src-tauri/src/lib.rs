@@ -1,4 +1,5 @@
 mod auto_type;
+mod azure;
 mod backup;
 mod commands;
 mod custom_templates;
@@ -101,7 +102,14 @@ pub fn run() {
             keychain::keychain_available,
             keychain::keychain_store,
             keychain::keychain_read,
-            keychain::keychain_delete
+            keychain::keychain_delete,
+            azure::azure_status,
+            azure::azure_login,
+            azure::azure_subscriptions,
+            azure::azure_vaults_list,
+            azure::azure_secrets_list,
+            azure::azure_secret_get,
+            azure::azure_secret_set
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Vaultix");

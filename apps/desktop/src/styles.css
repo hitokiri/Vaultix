@@ -469,6 +469,152 @@ a {
   margin-left: auto;
 }
 
+.azure-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+
+.azure-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.azure-status-row .azure-account {
+  color: var(--muted);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.azure-subscription {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.azure-busy-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.azure-actions {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.azure-vault-list,
+.azure-secret-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.azure-vault-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.25));
+  border-radius: 8px;
+}
+
+.azure-vault-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.azure-vault-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.azure-vault-toggle .azure-location {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.azure-secret-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px dashed var(--border, rgba(127, 127, 127, 0.25));
+  border-radius: 6px;
+}
+
+.azure-secret-name {
+  font-size: 13px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.azure-secret-row .ghost-button {
+  margin-left: auto;
+}
+
+.azure-badge {
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.25));
+  border-radius: 999px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.azure-write-block {
+  width: 100%;
+}
+
+.azure-write-block .text-input {
+  width: 100%;
+}
+
+.azure-notice {
+  width: 100%;
+  font-size: 13px;
+  margin: 0;
+}
+
+.azure-notice-error {
+  color: var(--red-dark);
+}
+
+.azure-notice-info {
+  color: var(--muted);
+}
+
 .ssh-agent-status {
   margin: 0;
   font-weight: 600;
