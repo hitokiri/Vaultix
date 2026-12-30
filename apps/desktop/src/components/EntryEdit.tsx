@@ -10,6 +10,7 @@ import {
   Plus,
   Save,
   Sparkles,
+  Trash,
   Trash2,
   X,
 } from "lucide-react";
@@ -35,15 +36,18 @@ import { GeneratorSettings } from "./GeneratorSettings";
 import { useI18n } from "../lib/i18n";
 import { detectTemplateId } from "../lib/vaultMapping";
 import { azureSubscriptions, azureVaultsList } from "../lib/tauri";
-import type { AzureSubscription, AzureVault } from "../lib/tauri";
+import type { AzureSubscription, AzureVault, RpcGroup } from "../lib/tauri";
 
 interface EntryEditProps {
   entry: VaultEntry;
   templates: Template[];
+  groups: RpcGroup[];
+  recycleBinId: string | null;
   suggestions?: Record<string, string[]>;
   onSave: (entry: VaultEntry) => void | Promise<void>;
   onCancel: () => void;
   onDelete: () => void;
+  onDeleteRecycle: () => void;
   onAzureUpload?: (entry: VaultEntry, subscription: string | null) => Promise<AzureUploadOutcome>;
   onAzurePull?: (entry: VaultEntry, subscription: string | null) => Promise<AzurePullOutcome>;
   onCopy?: (label: string, value: string) => void;
@@ -294,10 +298,13 @@ function FieldInput({
 export function EntryEdit({
   entry,
   templates,
+  groups,
+  recycleBinId,
   suggestions,
   onSave,
   onCancel,
   onDelete,
+  onDeleteRecycle,
   onAzureUpload,
   onAzurePull,
   onCopy,
@@ -356,6 +363,17 @@ export function EntryEdit({
       cancelled = true;
     };
   }, [draft.templateId]);
+
+  /** Profundidad del grupo en el árbol, para indentar las opciones. */
+  function groupDepth(id: string): number {
+    let depth = 0;
+    let parentId = groups.find((group) => group.id === id)?.parent;
+    while (parentId) {
+      depth += 1;
+      parentId = groups.find((group) => group.id === parentId)?.parent;
+    }
+    return depth;
+  }
 
   async function uploadToAzure() {
     if (!onAzureUpload) {
@@ -589,6 +607,30 @@ export function EntryEdit({
                 {t(option.name)}
               </option>
             ))}
+          </select>
+        </div>
+
+        <div className="edit-field field-full">
+          <label htmlFor="entry-group" className="edit-label">
+            {t("Carpeta")}
+          </label>
+          <select
+            id="entry-group"
+            className="text-input"
+            value={draft.groupId ?? ""}
+            onChange={(event) =>
+              setDraft((current) => ({ ...current, groupId: event.target.value || null }))
+            }
+          >
+            <option value="">{t("Raíz")}</option>
+            {groups
+              .filter((group) => group.id !== recycleBinId)
+              .map((group) => (
+                <option value={group.id} key={group.id}>
+                  {"— ".repeat(groupDepth(group.id))}
+                  {group.name}
+                </option>
+              ))}
           </select>
         </div>
 
@@ -855,8 +897,12 @@ export function EntryEdit({
       </div>
 
       <div className="edit-actions">
-        <button type="button" className="danger-button" onClick={onDelete}>
+        <button type="button" className="ghost-button" onClick={onDeleteRecycle}>
           <Trash2 size={15} aria-hidden="true" />
+          {t("Mover a la papelera")}
+        </button>
+        <button type="button" className="danger-button" onClick={onDelete}>
+          <Trash size={15} aria-hidden="true" />
           {t("Eliminar entrada")}
         </button>
         <div className="edit-actions-right">

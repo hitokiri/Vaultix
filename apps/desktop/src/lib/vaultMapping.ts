@@ -110,6 +110,7 @@ export function mapRpcEntry(rpc: RpcEntry, templates: Template[] = BUILTIN_TEMPL
 
   const entry: VaultEntry = {
     id: rpc.id,
+    groupId: rpc.groupId,
     templateId,
     title: rpc.title,
     tags: rpc.tags,
@@ -189,5 +190,6 @@ export function entryToWrites(entry: VaultEntry, template: Template): EntryWrite
     favorite: entry.favorite,
     tags: entry.tags,
     fields,
+    group: entry.groupId ?? null,
   };
 }

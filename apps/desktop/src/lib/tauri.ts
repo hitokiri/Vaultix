@@ -13,6 +13,8 @@ export interface RpcField {
 
 export interface RpcEntry {
   id: string;
+  /** Carpeta de la entrada; Rust siempre lo envía, ausente = raíz. */
+  groupId?: string | null;
   title: string;
   tags: string[];
   favorite: boolean;
@@ -62,6 +64,34 @@ export interface EntryWrites {
   favorite: boolean;
   tags: string[];
   fields: RpcField[];
+  group: string | null;
+}
+
+/** Carpeta (grupo KDBX) de la bóveda, serializada para el frontend. */
+export interface RpcGroup {
+  id: string;
+  name: string;
+  parent: string | null;
+}
+
+export function groupsList(): Promise<RpcGroup[]> {
+  return invoke<RpcGroup[]>("groups_list");
+}
+
+export function groupCreate(name: string, parent: string | null): Promise<RpcGroup> {
+  return invoke<RpcGroup>("group_create", { name, parent });
+}
+
+export function groupRename(id: string, name: string): Promise<void> {
+  return invoke<void>("group_rename", { id, name });
+}
+
+export function groupDelete(id: string): Promise<void> {
+  return invoke<void>("group_delete", { id });
+}
+
+export function groupClone(id: string): Promise<void> {
+  return invoke<void>("group_clone", { id });
 }
 
 export function isTauri(): boolean {
@@ -142,8 +172,33 @@ export function entryUpdate(id: string, entry: EntryWrites): Promise<RpcEntry> {
   return invoke<RpcEntry>("entry_update", { id, entry });
 }
 
-export function entryDelete(id: string): Promise<void> {
-  return invoke<void>("entry_delete", { id });
+export function entryDelete(id: string, permanent = false): Promise<void> {
+  return invoke<void>("entry_delete", { id, permanent });
+}
+
+/** Renombra (`replacement`) o elimina (`null`) una tag en todas las entradas. */
+export function entriesUpdateTag(tag: string, replacement: string | null): Promise<number> {
+  return invoke<number>("entries_update_tag", { tag, replacement });
+}
+
+/** Estado de la papelera de reciclaje del archivo KDBX abierto. */
+export interface RecycleBinInfo {
+  enabled: boolean;
+  id: string | null;
+  name: string | null;
+  count: number;
+}
+
+export function recyclebinInfo(): Promise<RecycleBinInfo> {
+  return invoke<RecycleBinInfo>("recyclebin_info");
+}
+
+export function entryRestore(id: string, group: string | null): Promise<void> {
+  return invoke<void>("entry_restore", { id, group });
+}
+
+export function recyclebinEmpty(): Promise<void> {
+  return invoke<void>("recyclebin_empty");
 }
 
 export function recentList(): Promise<RecentFileRaw[]> {
@@ -167,10 +222,18 @@ export function traySetMenu(labels: {
   main: string;
   lock: string;
   quit: string;
-  settings: string;
   docs: string;
+  settings: string;
 }): Promise<void> {
   return invoke("tray_set_menu", labels);
+}
+
+export function windowSetCloseBehavior(minimize: boolean): Promise<void> {
+  return invoke("window_set_close_behavior", { minimize });
+}
+
+export function windowSetMinimizeBehavior(hide: boolean, lock: boolean): Promise<void> {
+  return invoke("window_set_minimize_behavior", { hide, lock });
 }
 
 export interface AgentStatus {

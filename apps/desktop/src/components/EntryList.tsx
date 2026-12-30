@@ -1,5 +1,5 @@
-import type { MouseEvent as ReactMouseEvent } from "react";
-import { AlertTriangle, Clock, Plus, Search, Star } from "lucide-react";
+import { useState, type MouseEvent as ReactMouseEvent } from "react";
+import { AlertTriangle, Clock, Plus, Search, Star, Trash2 } from "lucide-react";
 import type { Template, VaultEntry } from "../types";
 import {
   formatCardNumber,
@@ -8,6 +8,7 @@ import {
   getExpiryInfo,
 } from "../lib/format";
 import { getAllFields } from "../data/templates";
+import { ENTRY_DRAG_TYPE } from "../lib/drag";
 import { useI18n } from "../lib/i18n";
 import { Icon } from "./Icon";
 
@@ -18,7 +19,8 @@ interface EntryListProps {
   selectedId: string | null;
   onSelect: (id: string) => void;
   onToggleFavorite: (id: string) => void;
-  onNewEntry: () => void;
+  onNewEntry?: () => void;
+  onEmptyRecycleBin?: () => void;
   onEntryDoubleClick?: (entry: VaultEntry) => void;
   onEntryContextMenu?: (event: ReactMouseEvent, entry: VaultEntry) => void;
 }
@@ -71,10 +73,12 @@ export function EntryList({
   onSelect,
   onToggleFavorite,
   onNewEntry,
+  onEmptyRecycleBin,
   onEntryDoubleClick,
   onEntryContextMenu,
 }: EntryListProps) {
   const { t } = useI18n();
+  const [draggingId, setDraggingId] = useState<string | null>(null);
 
   return (
     <section className="entry-list-panel" aria-label={t("Lista de entradas")}>
@@ -85,10 +89,18 @@ export function EntryList({
             {entries.length} {entries.length === 1 ? t("entrada") : t("entradas")}
           </span>
         </div>
-        <button type="button" className="primary-button small" onClick={onNewEntry}>
-          <Plus size={16} aria-hidden="true" />
-          {t("Nueva")}
-        </button>
+        {onEmptyRecycleBin ? (
+          <button type="button" className="ghost-button" onClick={onEmptyRecycleBin}>
+            <Trash2 size={16} aria-hidden="true" />
+            {t("Vaciar papelera")}
+          </button>
+        ) : null}
+        {onNewEntry ? (
+          <button type="button" className="primary-button small" onClick={onNewEntry}>
+            <Plus size={16} aria-hidden="true" />
+            {t("Nueva")}
+          </button>
+        ) : null}
       </div>
 
       {entries.length ? (
@@ -110,7 +122,14 @@ export function EntryList({
               >
                 <button
                   type="button"
-                  className="entry-main"
+                  className={`entry-main ${draggingId === entry.id ? "dragging" : ""}`}
+                  draggable
+                  onDragStart={(event) => {
+                    setDraggingId(entry.id);
+                    event.dataTransfer.setData(ENTRY_DRAG_TYPE, entry.id);
+                    event.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragEnd={() => setDraggingId(null)}
                   onClick={() => onSelect(entry.id)}
                   onDoubleClick={() => onEntryDoubleClick?.(entry)}
                   aria-current={selected ? "true" : undefined}
@@ -158,10 +177,6 @@ export function EntryList({
           </span>
           <strong>{t("Sin resultados")}</strong>
           <p>{t("Probá con otra búsqueda o cambiá el filtro.")}</p>
-          <button type="button" className="ghost-button" onClick={onNewEntry}>
-            <Plus size={15} aria-hidden="true" />
-            {t("Crear entrada")}
-          </button>
         </div>
       )}
     </section>

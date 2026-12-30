@@ -12,13 +12,16 @@ export interface Shortcuts {
   toggleFavorite: string;
   openSettings: string;
   openDocs: string;
+  nextEntry: string;
+  prevEntry: string;
+  editEntry: string;
+  refreshVault: string;
 }
 
 export interface Settings {
   fontSize: FontSize;
   confirmDelete: boolean;
   doubleClickAction: DoubleClickAction;
-  minimizeAfterUnlock: boolean;
   showSuggestions: boolean;
   clearClipboardSeconds: number;
   lockOnMinimize: boolean;
@@ -31,6 +34,10 @@ export interface Settings {
   passwordStrengthColor: boolean;
   minimizeOnClose: boolean;
   toolbarButtonStyle: ToolbarButtonStyle;
+  autostart: boolean;
+  openLastVault: boolean;
+  expiryWarnDays: number;
+  hideOnMinimize: boolean;
   shortcuts: Shortcuts;
 }
 
@@ -48,7 +55,6 @@ export const DEFAULT_SETTINGS: Settings = {
   fontSize: "medium",
   confirmDelete: true,
   doubleClickAction: "none",
-  minimizeAfterUnlock: false,
   showSuggestions: true,
   clearClipboardSeconds: 0,
   lockOnMinimize: false,
@@ -61,6 +67,10 @@ export const DEFAULT_SETTINGS: Settings = {
   passwordStrengthColor: true,
   minimizeOnClose: false,
   toolbarButtonStyle: "icons",
+  autostart: false,
+  openLastVault: false,
+  expiryWarnDays: 0,
+  hideOnMinimize: false,
   shortcuts: {
     focusSearch: "mod+k",
     lockVault: "mod+shift+l",
@@ -71,6 +81,10 @@ export const DEFAULT_SETTINGS: Settings = {
     toggleFavorite: "mod+shift+f",
     openSettings: "mod+,",
     openDocs: "mod+shift+d",
+    nextEntry: "alt+arrowdown",
+    prevEntry: "alt+arrowup",
+    editEntry: "mod+e",
+    refreshVault: "mod+r",
   },
 };
 
@@ -78,6 +92,7 @@ const FONT_SIZES: FontSize[] = ["small", "medium", "large"];
 const DOUBLE_CLICK_ACTIONS: DoubleClickAction[] = ["none", "copyUrl", "openUrl"];
 const TOOLBAR_BUTTON_STYLES: ToolbarButtonStyle[] = ["icons", "icons-text"];
 export const CLIPBOARD_CLEAR_OPTIONS = [0, 10, 20, 30, 60];
+export const EXPIRY_WARN_OPTIONS = [0, 1, 3, 7, 14, 30];
 
 function defaults(): Settings {
   return { ...DEFAULT_SETTINGS, shortcuts: { ...DEFAULT_SETTINGS.shortcuts } };
@@ -90,6 +105,13 @@ export function isMacPlatform(): boolean {
   return /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent);
 }
 
+const KEY_GLYPHS: Record<string, string> = {
+  arrowdown: "↓",
+  arrowup: "↑",
+  arrowleft: "←",
+  arrowright: "→",
+};
+
 export function formatShortcut(combo: string, isMac: boolean): string {
   if (!combo) return "";
   const parts = combo.split("+");
@@ -101,11 +123,12 @@ export function formatShortcut(combo: string, isMac: boolean): string {
     return part;
   });
   const label =
-    key === "space"
+    KEY_GLYPHS[key] ??
+    (key === "space"
       ? "Space"
       : key.length === 1
         ? key.toUpperCase()
-        : key.charAt(0).toUpperCase() + key.slice(1);
+        : key.charAt(0).toUpperCase() + key.slice(1));
   return [...modifiers, label].join(isMac ? "" : "+");
 }
 
@@ -141,7 +164,6 @@ function normalizeSettings(raw: unknown): Settings {
     doubleClickAction: DOUBLE_CLICK_ACTIONS.includes(parsed.doubleClickAction as DoubleClickAction)
       ? (parsed.doubleClickAction as DoubleClickAction)
       : base.doubleClickAction,
-    minimizeAfterUnlock: bool(parsed.minimizeAfterUnlock, base.minimizeAfterUnlock),
     showSuggestions: bool(parsed.showSuggestions, base.showSuggestions),
     clearClipboardSeconds: CLIPBOARD_CLEAR_OPTIONS.includes(parsed.clearClipboardSeconds as number)
       ? (parsed.clearClipboardSeconds as number)
@@ -160,6 +182,12 @@ function normalizeSettings(raw: unknown): Settings {
     )
       ? (parsed.toolbarButtonStyle as ToolbarButtonStyle)
       : base.toolbarButtonStyle,
+    autostart: bool(parsed.autostart, base.autostart),
+    openLastVault: bool(parsed.openLastVault, base.openLastVault),
+    expiryWarnDays: EXPIRY_WARN_OPTIONS.includes(parsed.expiryWarnDays as number)
+      ? (parsed.expiryWarnDays as number)
+      : base.expiryWarnDays,
+    hideOnMinimize: bool(parsed.hideOnMinimize, base.hideOnMinimize),
     shortcuts: {
       focusSearch: combo(rawShortcuts.focusSearch, base.shortcuts.focusSearch),
       lockVault: combo(rawShortcuts.lockVault, base.shortcuts.lockVault),
@@ -170,6 +198,10 @@ function normalizeSettings(raw: unknown): Settings {
       toggleFavorite: combo(rawShortcuts.toggleFavorite, base.shortcuts.toggleFavorite),
       openSettings: combo(rawShortcuts.openSettings, base.shortcuts.openSettings),
       openDocs: combo(rawShortcuts.openDocs, base.shortcuts.openDocs),
+      nextEntry: combo(rawShortcuts.nextEntry, base.shortcuts.nextEntry),
+      prevEntry: combo(rawShortcuts.prevEntry, base.shortcuts.prevEntry),
+      editEntry: combo(rawShortcuts.editEntry, base.shortcuts.editEntry),
+      refreshVault: combo(rawShortcuts.refreshVault, base.shortcuts.refreshVault),
     },
   };
 }

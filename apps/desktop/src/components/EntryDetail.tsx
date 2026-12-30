@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Pencil, Star, Clock } from "lucide-react";
+import { Pencil, Star, Clock, RotateCcw } from "lucide-react";
 import type {
   AzurePullOutcome,
   AzureUploadOutcome,
@@ -7,6 +7,7 @@ import type {
   VaultEntry,
   FieldDef,
 } from "../types";
+import type { RpcGroup } from "../lib/tauri";
 import { CATEGORIES } from "../data/templates";
 import { formatRelativeDate, getExpiryInfo } from "../lib/format";
 import { useI18n } from "../lib/i18n";
@@ -20,11 +21,15 @@ interface EntryDetailProps {
   entry: VaultEntry;
   template: Template;
   templates: Template[];
+  groups: RpcGroup[];
+  recycleBinId: string | null;
+  onRestore: (entry: VaultEntry) => void | Promise<void>;
   suggestions?: Record<string, string[]>;
   copiedKey: string | null;
   onCopy: (label: string, value: string) => void;
   onSave: (entry: VaultEntry) => void;
-  onDelete: (id: string) => void;
+  onDelete: (id: string, permanent: boolean) => void | Promise<void>;
+  onDeleteRecycle: (id: string) => void | Promise<void>;
   onToggleFavorite: (id: string) => void;
   onConnectWifi?: (entry: VaultEntry) => Promise<string | null>;
   onAzureUpload?: (
@@ -43,11 +48,15 @@ export function EntryDetail({
   entry,
   template,
   templates,
+  groups,
+  recycleBinId,
+  onRestore,
   suggestions,
   copiedKey,
   onCopy,
   onSave,
   onDelete,
+  onDeleteRecycle,
   onToggleFavorite,
   onConnectWifi,
   onAzureUpload,
@@ -80,13 +89,16 @@ export function EntryDetail({
       <EntryEdit
         entry={entry}
         templates={templates}
+        groups={groups}
+        recycleBinId={recycleBinId}
         suggestions={suggestions}
         onSave={async (updated) => {
           await onSave(updated);
           onEditingChange(false);
         }}
         onCancel={() => onEditingChange(false)}
-        onDelete={() => onDelete(entry.id)}
+        onDelete={() => onDelete(entry.id, true)}
+        onDeleteRecycle={() => onDeleteRecycle(entry.id)}
         onAzureUpload={onAzureUpload}
         onAzurePull={onAzurePull}
         onCopy={onCopy}
@@ -124,6 +136,12 @@ export function EntryDetail({
           {category ? <span className="detail-category">· {t(category.label)}</span> : null}
         </div>
         <div className="detail-topbar-actions">
+          {entry.groupId && entry.groupId === recycleBinId ? (
+            <button type="button" className="ghost-button" onClick={() => onRestore(entry)}>
+              <RotateCcw size={15} aria-hidden="true" />
+              {t("Restaurar")}
+            </button>
+          ) : null}
           <button
             type="button"
             className={`icon-button ${entry.favorite ? "star-active" : ""}`}

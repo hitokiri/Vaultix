@@ -47,6 +47,7 @@ interface LockScreenProps {
   onUnlock: () => void;
   onRealUnlock?: (options: RealUnlockOptions) => Promise<string | null>;
   onPasskeyUnlock?: (path: string) => Promise<string | null>;
+  autoUnlockLast?: boolean;
 }
 
 type UnlockMethod = "password" | "yubikey" | "passkey";
@@ -55,7 +56,7 @@ function baseName(path: string): string {
   return path.split("/").pop() ?? path;
 }
 
-export function LockScreen({ vaultName, appVersion, onUnlock, onRealUnlock, onPasskeyUnlock }: LockScreenProps) {
+export function LockScreen({ vaultName, appVersion, onUnlock, onRealUnlock, onPasskeyUnlock, autoUnlockLast }: LockScreenProps) {
   const { t } = useI18n();
   const [files, setFiles] = useState<VaultFile[]>([]);
   const [activeFile, setActiveFile] = useState<VaultFile | null>(null);
@@ -71,6 +72,7 @@ export function LockScreen({ vaultName, appVersion, onUnlock, onRealUnlock, onPa
   const [keychainReady, setKeychainReady] = useState(false);
   const [rememberPassword, setRememberPassword] = useState(false);
   const passwordInputRef = useRef<HTMLInputElement>(null);
+  const autoUnlockDone = useRef(false);
 
   useEffect(() => {
     passwordInputRef.current?.focus();
@@ -138,7 +140,13 @@ export function LockScreen({ vaultName, appVersion, onUnlock, onRealUnlock, onPa
       .then((saved) => {
         if (cancelled) return;
         setRememberPassword(saved !== null);
-        if (saved !== null) setPassword(saved);
+        if (saved !== null) {
+          setPassword(saved);
+          if (autoUnlockLast && !autoUnlockDone.current) {
+            autoUnlockDone.current = true;
+            void unlockWith(saved);
+          }
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -191,6 +199,10 @@ export function LockScreen({ vaultName, appVersion, onUnlock, onRealUnlock, onPa
 
   async function handlePasswordSubmit(event: FormEvent) {
     event.preventDefault();
+    await unlockWith(password);
+  }
+
+  async function unlockWith(candidate: string) {
     if (!activeFile) {
       setStatus(t("Elegí una base KDBX primero."));
       return;
@@ -198,7 +210,7 @@ export function LockScreen({ vaultName, appVersion, onUnlock, onRealUnlock, onPa
     if (!onRealUnlock) return;
     setBusy(true);
     setStatus(null);
-    const error = await onRealUnlock({ path: activeFile.path, password, keyfile, keyfileFormat });
+    const error = await onRealUnlock({ path: activeFile.path, password: candidate, keyfile, keyfileFormat });
     setBusy(false);
     if (error) {
       setStatus(error);
@@ -206,7 +218,7 @@ export function LockScreen({ vaultName, appVersion, onUnlock, onRealUnlock, onPa
     }
     if (keyfile) writeKeyfileFormat(activeFile.path, keyfileFormat);
     if (rememberPassword) {
-      await keychainStore(activeFile.path, password).catch(() => undefined);
+      await keychainStore(activeFile.path, candidate).catch(() => undefined);
     } else if (keychainReady) {
       await keychainDelete(activeFile.path).catch(() => undefined);
     }

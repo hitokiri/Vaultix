@@ -211,6 +211,7 @@ describe("entryToWrites", () => {
       templateId: "login",
       favorite: true,
       tags: ["dev"],
+      group: null,
       fields: [
         { key: "UserName", value: "hiko@example.com", protected: false },
         { key: "Password", value: "hunter2", protected: true },
@@ -223,6 +224,14 @@ describe("entryToWrites", () => {
         },
       ],
     });
+  });
+
+  it("mapea la carpeta de la entrada al grupo KDBX", () => {
+    const writes = entryToWrites(
+      vaultEntry({ groupId: "g1" }),
+      getTemplate(BUILTIN_TEMPLATES, "login"),
+    );
+    expect(writes.group).toBe("g1");
   });
 
   it("conserva una URI otpauth existente como valor del campo otp", () => {

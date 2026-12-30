@@ -69,6 +69,8 @@ export interface AzurePullOutcome {
 
 export interface VaultEntry {
   id: string;
+  /** Carpeta (grupo KDBX) que contiene la entrada; `null`/ausente = raíz. */
+  groupId?: string | null;
   templateId: string;
   title: string;
   tags: string[];

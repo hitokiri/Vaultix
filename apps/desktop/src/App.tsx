@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
-import { BookOpen, Cloud, Languages, Lock, Moon, RefreshCw, Search, Settings as SettingsIcon, Sun, X } from "lucide-react";
+import { BookOpen, CalendarClock, Cloud, Languages, Lock, Moon, RefreshCw, Search, Settings as SettingsIcon, Sun, X } from "lucide-react";
 import type {
   AzurePullOutcome,
   AzureUploadOutcome,
@@ -10,7 +11,8 @@ import type {
   VaultData,
   VaultEntry,
 } from "./types";
-import { formatAzureTags, stripFileEncodingTags } from "./lib/format";
+import { expiringWithin, formatAzureTags, stripFileEncodingTags } from "./lib/format";
+import { disable as disableAutostart, enable as enableAutostart, isEnabled } from "@tauri-apps/plugin-autostart";
 import { BUILTIN_TEMPLATES, CATEGORIES, getAllFields, getTemplate } from "./data/templates";
 import { createEntry } from "./data/mockVault";
 import {
@@ -22,7 +24,14 @@ import {
   entriesList,
   entryCreate,
   entryDelete,
+  entriesUpdateTag,
+  entryRestore,
   entryUpdate,
+  groupClone,
+  groupCreate,
+  groupDelete,
+  groupRename,
+  groupsList,
   openExternalUrl,
   autoType,
   exportVault,
@@ -33,10 +42,14 @@ import {
   passkeyRevoke,
   passkeyUnlockStart,
   pickTransferFile,
+  recyclebinEmpty,
+  recyclebinInfo,
   sshAgentStop,
   trayActive,
   traySetEnabled,
   traySetMenu,
+  windowSetCloseBehavior,
+  windowSetMinimizeBehavior,
   vaultClose,
   vaultCreate,
   vaultOpen,
@@ -45,6 +58,8 @@ import {
 } from "./lib/tauri";
 import type {
   AzureSecretDetail,
+  RecycleBinInfo,
+  RpcGroup,
   PasskeyDiagnoseDone,
   PasskeyDone,
   PasskeyInfo,
@@ -60,7 +75,7 @@ import { useTheme } from "./lib/theme";
 import { readIdleLockMinutes, useIdleLock, writeIdleLockMinutes } from "./lib/idleLock";
 import { useSystemSessionLock } from "./lib/sessionLock";
 import { useVaultFileChange } from "./lib/vaultFileChange";
-import { hideWindow, minimizeWindow, onWindowMinimized, onCloseRequest } from "./lib/window";
+import { hideWindow } from "./lib/window";
 import { formatShortcut, isMacPlatform, readSettings, shortcutMatches, writeSettings } from "./lib/settings";
 import type { Settings } from "./lib/settings";
 import { SecurityMenu } from "./components/SecurityMenu";
@@ -70,6 +85,8 @@ import { EntryDetail } from "./components/EntryDetail";
 import { EntryContextMenu } from "./components/EntryContextMenu";
 import { NewEntryModal } from "./components/NewEntryModal";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { GroupContextMenu } from "./components/GroupContextMenu";
+import { TagContextMenu } from "./components/TagContextMenu";
 import { buildSuggestions } from "./lib/suggestions";
 import { SettingsModal } from "./components/SettingsModal";
 import { DocsModal } from "./components/DocsModal";
@@ -101,6 +118,33 @@ export default function App() {
   const [vault, setVault] = useState<VaultData>(EMPTY_VAULT);
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>("all");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [groups, setGroups] = useState<RpcGroup[]>([]);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [recycleBin, setRecycleBin] = useState<RecycleBinInfo | null>(null);
+  const [recycleOrigins, setRecycleOrigins] = useState<Record<string, string>>({});
+  const [pendingEmpty, setPendingEmpty] = useState(false);
+  const [groupEditor, setGroupEditor] = useState<{
+    mode: "create" | "rename";
+    id: string | null;
+    parent: string | null;
+    name: string;
+  } | null>(null);
+  const [groupContextMenu, setGroupContextMenu] = useState<{
+    x: number;
+    y: number;
+    groupId: string;
+  } | null>(null);
+  const [pendingGroupDelete, setPendingGroupDelete] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [tagContextMenu, setTagContextMenu] = useState<{
+    x: number;
+    y: number;
+    tag: string;
+  } | null>(null);
+  const [tagEditor, setTagEditor] = useState<{ from: string } | null>(null);
+  const [pendingTagDelete, setPendingTagDelete] = useState<{ tag: string } | null>(null);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [entryEditing, setEntryEditing] = useState(false);
@@ -109,7 +153,11 @@ export default function App() {
     y: number;
     entry: VaultEntry;
   } | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string;
+    title: string;
+    permanent: boolean;
+  } | null>(null);
   const [locked, setLocked] = useState(true);
   const [trayAvailable, setTrayAvailable] = useState(false);
   const [idleLockMinutes, setIdleLockMinutes] = useState(readIdleLockMinutes);
@@ -131,6 +179,9 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [vaultPath, setVaultPath] = useState<string | null>(null);
   const [passkeys, setPasskeys] = useState<PasskeyInfo[]>([]);
+  const [expiryNotice, setExpiryNotice] = useState<{ titles: string[]; total: number } | null>(
+    null,
+  );
   const passkeyWaiter = useRef<((payload: PasskeyDone) => void) | null>(null);
   const diagnoseWaiter = useRef<((payload: PasskeyDiagnoseDone) => void) | null>(null);
   const [showDocs, setShowDocs] = useState(false);
@@ -171,8 +222,8 @@ export default function App() {
       main: t("Mostrar u ocultar la ventana"),
       lock: t("Bloquear la bóveda"),
       quit: t("Salir"),
-      settings: t("Ajustes"),
       docs: t("Documentación"),
+      settings: t("Ajustes"),
     }).catch(() => undefined);
   }, [t]);
 
@@ -222,6 +273,7 @@ export default function App() {
     const lockCombo = settings.shortcuts.lockVault;
     const settingsCombo = settings.shortcuts.openSettings;
     const docsCombo = settings.shortcuts.openDocs;
+    const refreshCombo = settings.shortcuts.refreshVault;
     function onKeyDown(event: KeyboardEvent) {
       if (shortcutMatches(event, focusCombo, isMac)) {
         event.preventDefault();
@@ -243,6 +295,11 @@ export default function App() {
         setShowDocs(true);
         return;
       }
+      if (shortcutMatches(event, refreshCombo, isMac)) {
+        event.preventDefault();
+        refreshVaultRef.current();
+        return;
+      }
       if (event.key === "Escape" && document.activeElement === searchRef.current) {
         setSearch("");
       }
@@ -255,6 +312,7 @@ export default function App() {
     settings.shortcuts.lockVault,
     settings.shortcuts.openSettings,
     settings.shortcuts.openDocs,
+    settings.shortcuts.refreshVault,
   ]);
 
   useEffect(() => {
@@ -262,8 +320,8 @@ export default function App() {
     let unlisten: (() => void) | undefined;
     void listen<{ action: string }>("tray-command", (event) => {
       if (cancelled) return;
-      if (event.payload.action === "settings") setShowSettings(true);
       if (event.payload.action === "docs") setShowDocs(true);
+      if (event.payload.action === "settings") setShowSettings(true);
     }).then((fn) => {
       if (cancelled) fn();
       else unlisten = fn;
@@ -347,16 +405,15 @@ export default function App() {
   });
 
   useEffect(() => {
-    if (locked || !settings.lockOnMinimize) return;
-    return onWindowMinimized(() => {
-      void handleLock();
-    });
-  }, [locked, settings.lockOnMinimize]);
+    void windowSetCloseBehavior(settings.minimizeOnClose).catch(() => undefined);
+  }, [settings.minimizeOnClose]);
 
+  // El sondeo de minimizado vive en Rust: WebKitGTK pausa el JS al minimizar.
   useEffect(() => {
-    if (locked || !settings.minimizeOnClose) return;
-    return onCloseRequest(() => minimizeWindow());
-  }, [locked, settings.minimizeOnClose]);
+    void windowSetMinimizeBehavior(settings.hideOnMinimize, settings.lockOnMinimize).catch(
+      () => undefined,
+    );
+  }, [settings.hideOnMinimize, settings.lockOnMinimize]);
 
   useVaultFileChange(!locked, () => {
     void handleVaultFileChanged();
@@ -378,6 +435,8 @@ export default function App() {
         entries: mapRpcEntries(entries),
         templates: [...BUILTIN_TEMPLATES, ...customTemplates],
       });
+      void loadGroups();
+      void loadRecycleBin();
       setSelectedId((current) =>
         entries.some((entry) => entry.id === current) ? current : entries[0]?.id ?? null,
       );
@@ -436,6 +495,13 @@ export default function App() {
   const filteredEntries = useMemo(() => {
     let result = vault.entries;
 
+    // Fuera de la vista de papelera, lo reciclado no se muestra en raíz,
+    // categorías ni etiquetas (como KeePassXC: solo dentro del nodo).
+    const binId = recycleBin?.id ?? null;
+    if (binId && selectedGroupId !== binId) {
+      result = result.filter((entry) => entry.groupId !== binId);
+    }
+
     if (selectedCategory === "favorites") {
       result = result.filter((entry) => entry.favorite);
     } else if (selectedCategory !== "all") {
@@ -447,6 +513,10 @@ export default function App() {
 
     if (selectedTag) {
       result = result.filter((entry) => entry.tags.includes(selectedTag));
+    }
+
+    if (selectedGroupId) {
+      result = result.filter((entry) => entry.groupId === selectedGroupId);
     }
 
     const query = search.trim().toLowerCase();
@@ -465,10 +535,36 @@ export default function App() {
     }
 
     return [...result].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }, [vault.entries, vault.templates, selectedCategory, selectedTag, search]);
+  }, [vault.entries, vault.templates, selectedCategory, selectedTag, selectedGroupId, search, recycleBin?.id]);
 
   const selectedEntry = filteredEntries.find((entry) => entry.id === selectedId) ?? filteredEntries[0] ?? null;
   const selectedTemplate = selectedEntry ? getTemplate(vault.templates, selectedEntry.templateId) : null;
+
+  // Refs para que los atajos lean el estado actual sin re-suscribirse en cada
+  // cambio de la lista.
+  const selectionRef = useRef({
+    entries: [] as VaultEntry[],
+    selectedId: null as string | null,
+  });
+  const refreshVaultRef = useRef<() => void>(() => undefined);
+
+  useEffect(() => {
+    selectionRef.current = { entries: filteredEntries, selectedId };
+    refreshVaultRef.current = () => void handleVaultFileChanged();
+  });
+
+  function moveSelection(step: number) {
+    const entries = selectionRef.current.entries;
+    if (entries.length === 0) return;
+    const current = entries.findIndex((entry) => entry.id === selectionRef.current.selectedId);
+    const nextIndex =
+      current === -1
+        ? step > 0
+          ? 0
+          : entries.length - 1
+        : Math.min(entries.length - 1, Math.max(0, current + step));
+    setSelectedId(entries[nextIndex].id);
+  }
 
   // Atajos sobre la entrada seleccionada: se ignoran mientras se escribe en
   // un campo de texto para no pelear con el editor ni con la búsqueda.
@@ -499,7 +595,7 @@ export default function App() {
       }
       if (shortcutMatches(event, combos.deleteEntry, isMac)) {
         event.preventDefault();
-        void handleDeleteEntry(selectedEntry.id);
+        void handleDeleteEntry(selectedEntry.id, false);
         return;
       }
       if (shortcutMatches(event, combos.copyPassword, isMac) && passwordField) {
@@ -517,6 +613,21 @@ export default function App() {
         void handleToggleFavorite(selectedEntry.id);
         return;
       }
+      if (shortcutMatches(event, combos.nextEntry, isMac)) {
+        event.preventDefault();
+        moveSelection(1);
+        return;
+      }
+      if (shortcutMatches(event, combos.prevEntry, isMac)) {
+        event.preventDefault();
+        moveSelection(-1);
+        return;
+      }
+      if (shortcutMatches(event, combos.editEntry, isMac)) {
+        event.preventDefault();
+        setEntryEditing(true);
+        return;
+      }
     }
 
     window.addEventListener("keydown", onKeyDown);
@@ -527,11 +638,15 @@ export default function App() {
 
   const heading = selectedTag
     ? `#${selectedTag}`
-    : selectedCategory === "all"
-      ? "Todos los secretos"
-      : selectedCategory === "favorites"
-        ? "Favoritos"
-        : CATEGORIES.find((category) => category.id === selectedCategory)?.label ?? "Entradas";
+    : selectedGroupId
+      ? selectedGroupId === recycleBin?.id
+        ? (recycleBin?.name ?? "Recycle bin")
+        : (groups.find((group) => group.id === selectedGroupId)?.name ?? "Carpetas")
+      : selectedCategory === "all"
+        ? "Todos los secretos"
+        : selectedCategory === "favorites"
+          ? "Favoritos"
+          : CATEGORIES.find((category) => category.id === selectedCategory)?.label ?? "Entradas";
 
   function tagLinesToKey(text: string): string {
     const pairs: string[] = [];
@@ -718,6 +833,24 @@ export default function App() {
     setToast({ id: Date.now(), message, tone });
   }
 
+  useEffect(() => {
+    isEnabled()
+      .then((enabled) => {
+        if (enabled === settings.autostart) return;
+        if (settings.autostart) void enableAutostart();
+        else void disableAutostart();
+      })
+      .catch(() => undefined);
+  }, [settings.autostart]);
+
+  function maybeWarnExpiry(entries: VaultEntry[]) {
+    const days = settings.expiryWarnDays;
+    if (days <= 0) return;
+    const soon = entries.filter((entry) => expiringWithin(entry.expiresAt, days));
+    if (soon.length === 0) return;
+    setExpiryNotice({ titles: soon.slice(0, 8).map((entry) => entry.title), total: soon.length });
+  }
+
   async function handleRealUnlock(options: RealUnlockOptions): Promise<string | null> {
     try {
       const info = options.create
@@ -733,9 +866,12 @@ export default function App() {
       });
       setSelectedCategory("all");
       setSelectedTag(null);
+      setSelectedGroupId(null);
       setSearch("");
       setSelectedId(entries[0]?.id ?? null);
-      if (settings.minimizeAfterUnlock) minimizeWindow();
+      void loadGroups();
+      void loadRecycleBin();
+      maybeWarnExpiry(mapRpcEntries(entries));
       return null;
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
@@ -789,7 +925,7 @@ export default function App() {
       setSelectedId(entries[0]?.id ?? null);
       setVaultPath(path);
       void refreshPasskeys(path);
-      if (settings.minimizeAfterUnlock) minimizeWindow();
+      maybeWarnExpiry(mapRpcEntries(entries));
       return null;
     } catch (error) {
       passkeyWaiter.current = null;
@@ -904,6 +1040,7 @@ export default function App() {
   function handleSelectCategory(category: CategoryFilter) {
     setSelectedCategory(category);
     setSelectedTag(null);
+    setSelectedGroupId(null);
   }
 
   function handleSelectTag(tag: string | null) {
@@ -939,33 +1076,222 @@ export default function App() {
     showToast(t("Cambios guardados"));
   }
 
-  async function handleDeleteEntry(id: string) {
+  async function handleDeleteEntry(id: string, permanent: boolean) {
     const target = vault.entries.find((entry) => entry.id === id);
     if (!target) return;
-    if (settings.confirmDelete) {
-      setPendingDelete({ id: target.id, title: target.title });
+    if (permanent || settings.confirmDelete) {
+      setPendingDelete({ id: target.id, title: target.title, permanent });
       return;
     }
-    await deleteEntryById(id);
+    await deleteEntryById(id, permanent);
   }
 
-  async function deleteEntryById(id: string) {
+  function handleDeleteToRecycle(id: string) {
+    void handleDeleteEntry(id, false);
+  }
+
+  async function deleteEntryById(id: string, permanent: boolean) {
+    const target = vault.entries.find((entry) => entry.id === id);
+    if (target) rememberRecycleOrigin(target);
     try {
-      await entryDelete(id);
+      await entryDelete(id, permanent);
     } catch (error) {
       showToast(errorMessage(error), "info");
       return;
     }
-    const remaining = vault.entries.filter((entry) => entry.id !== id);
-    setVault((current) => ({ ...current, entries: current.entries.filter((entry) => entry.id !== id) }));
-    if (selectedId === id) {
-      setSelectedId(remaining[0]?.id ?? null);
+    void loadRecycleBin();
+    const entries = await entriesList();
+    setVault((current) => ({ ...current, entries: mapRpcEntries(entries) }));
+    if (permanent && selectedId === id) {
+      setSelectedId(entries[0]?.id ?? null);
     }
-    showToast(t("Entrada eliminada"));
+    showToast(permanent ? t("Entrada eliminada") : t("Entrada movida a la papelera."));
+  }
+
+  /** Carga las carpetas (grupos KDBX); si falla, el árbol queda vacío. */
+  async function loadGroups() {
+    try {
+      setGroups(await groupsList());
+    } catch {
+      setGroups([]);
+    }
+  }
+
+  /** Carga el estado de la papelera de reciclaje del archivo abierto. */
+  async function loadRecycleBin() {
+    try {
+      setRecycleBin(await recyclebinInfo());
+    } catch {
+      setRecycleBin(null);
+    }
+  }
+
+  const inRecycleBin = selectedGroupId !== null && selectedGroupId === recycleBin?.id;
+  const contextGroup = groupContextMenu
+    ? (groups.find((group) => group.id === groupContextMenu.groupId) ?? null)
+    : null;
+
+  /** Recuerda la carpeta original de una entrada que se recicla, para poder restaurarla. */
+  function rememberRecycleOrigin(entry: VaultEntry) {
+    if (!entry.groupId || entry.groupId === recycleBin?.id) return;
+    const groupId = entry.groupId;
+    setRecycleOrigins((current) => ({ ...current, [entry.id]: groupId }));
+  }
+
+  async function handleMoveEntryToGroup(entryId: string, groupId: string | null) {
+    const entry = vault.entries.find((item) => item.id === entryId);
+    if (!entry) return;
+    const template = getTemplate(vault.templates, entry.templateId);
+    const writes = entryToWrites(entry, template);
+    writes.group = groupId;
+    try {
+      await entryUpdate(entry.id, writes);
+    } catch (error) {
+      showToast(errorMessage(error), "info");
+      return;
+    }
+    const entries = await entriesList();
+    setVault((current) => ({ ...current, entries: mapRpcEntries(entries) }));
+    const name = groupId ? (groups.find((group) => group.id === groupId)?.name ?? null) : null;
+    showToast(name ? t("Entrada movida a «{name}».", { name }) : t("Entrada movida a la raíz."));
+  }
+
+  async function handleRestoreEntry(entry: VaultEntry) {
+    try {
+      await entryRestore(entry.id, recycleOrigins[entry.id] ?? null);
+    } catch (error) {
+      showToast(errorMessage(error), "info");
+      return;
+    }
+    setRecycleOrigins((current) => {
+      const next = { ...current };
+      delete next[entry.id];
+      return next;
+    });
+    const entries = await entriesList();
+    setVault((current) => ({ ...current, entries: mapRpcEntries(entries) }));
+    void loadRecycleBin();
+    showToast(t("Entrada restaurada."));
+  }
+
+  async function emptyRecycleBin() {
+    try {
+      await recyclebinEmpty();
+    } catch (error) {
+      showToast(errorMessage(error), "info");
+      return;
+    }
+    const entries = await entriesList();
+    setVault((current) => ({ ...current, entries: mapRpcEntries(entries) }));
+    void loadRecycleBin();
+    showToast(t("Papelera vaciada."));
+  }
+
+  function handleSelectGroup(id: string | null) {
+    setSelectedGroupId(id);
+    setSelectedCategory("all");
+    setSelectedTag(null);
+  }
+
+  /** Envía el editor en línea de carpetas (crear o renombrar). */
+  async function handleGroupEditorSubmit(name: string) {
+    const editor = groupEditor;
+    setGroupEditor(null);
+    if (!editor) return;
+    try {
+      if (editor.mode === "create") {
+        await groupCreate(name, editor.parent);
+        showToast(t("Carpeta «{name}» creada.", { name }));
+      } else if (editor.id) {
+        await groupRename(editor.id, name);
+      }
+    } catch (error) {
+      showToast(errorMessage(error), "info");
+      return;
+    }
+    await refreshGroups();
+  }
+
+  async function handleCloneGroup(id: string) {
+    try {
+      await groupClone(id);
+    } catch (error) {
+      showToast(errorMessage(error), "info");
+      return;
+    }
+    await refreshGroups();
+    showToast(t("Carpeta clonada."));
+  }
+
+  async function handleDeleteGroup(id: string) {
+    try {
+      await groupDelete(id);
+    } catch (error) {
+      showToast(errorMessage(error), "info");
+      return;
+    }
+    if (selectedGroupId === id) setSelectedGroupId(null);
+    await refreshGroups();
+    showToast(t("Carpeta eliminada."));
+  }
+
+  /** Recarga carpetas, papelera y entradas tras un cambio de estructura. */
+  async function refreshGroups() {
+    const entries = await entriesList();
+    setVault((current) => ({ ...current, entries: mapRpcEntries(entries) }));
+    void loadGroups();
+    void loadRecycleBin();
+  }
+
+  function handleNewFolder() {
+    setGroupEditor({ mode: "create", id: null, parent: selectedGroupId, name: "" });
+  }
+
+  function handleGroupContextMenu(event: ReactMouseEvent, groupId: string) {
+    event.preventDefault();
+    setGroupContextMenu({ x: event.clientX, y: event.clientY, groupId });
+  }
+
+  function handleTagContextMenu(event: ReactMouseEvent, tag: string) {
+    event.preventDefault();
+    setTagContextMenu({ x: event.clientX, y: event.clientY, tag });
+  }
+
+  async function reloadVaultEntries() {
+    const entries = await entriesList();
+    setVault((current) => ({ ...current, entries: mapRpcEntries(entries) }));
+  }
+
+  async function handleRenameTag(newName: string) {
+    const from = tagEditor?.from;
+    setTagEditor(null);
+    if (!from || newName === from) return;
+    try {
+      await entriesUpdateTag(from, newName);
+      await reloadVaultEntries();
+      if (selectedTag === from) setSelectedTag(newName);
+      showToast(t("Etiqueta renombrada a «{tag}».", { tag: newName }));
+    } catch (error) {
+      showToast(errorMessage(error), "info");
+    }
+  }
+
+  async function confirmTagDelete() {
+    const tag = pendingTagDelete?.tag;
+    setPendingTagDelete(null);
+    if (!tag) return;
+    try {
+      await entriesUpdateTag(tag, null);
+      await reloadVaultEntries();
+      if (selectedTag === tag) setSelectedTag(null);
+      showToast(t("Etiqueta «{tag}» eliminada.", { tag }));
+    } catch (error) {
+      showToast(errorMessage(error), "info");
+    }
   }
 
   async function handleCreateEntry(templateId: string, title: string) {
-    const draft = createEntry(templateId, title, "");
+    const draft = { ...createEntry(templateId, title, ""), groupId: selectedGroupId };
     let rpc: RpcEntry;
     try {
       rpc = await entryCreate(entryToWrites(draft, getTemplate(vault.templates, templateId)));
@@ -1117,6 +1443,7 @@ export default function App() {
         onUnlock={() => setLocked(false)}
         onRealUnlock={handleRealUnlock}
         onPasskeyUnlock={handlePasskeyUnlock}
+        autoUnlockLast={settings.openLastVault}
       />
     );
   }
@@ -1133,6 +1460,22 @@ export default function App() {
         entries={vault.entries}
         selectedCategory={selectedCategory}
         selectedTag={selectedTag}
+        groups={groups}
+        recycleBinId={recycleBin?.id ?? null}
+        recycleBinName={recycleBin?.name ?? "Recycle bin"}
+        recycleBinCount={recycleBin?.count ?? 0}
+        selectedGroupId={selectedGroupId}
+        onSelectGroup={handleSelectGroup}
+        groupEditor={groupEditor}
+        onGroupEditorSubmit={handleGroupEditorSubmit}
+        onGroupEditorCancel={() => setGroupEditor(null)}
+        onNewFolder={handleNewFolder}
+        onGroupContextMenu={handleGroupContextMenu}
+        onMoveEntry={handleMoveEntryToGroup}
+        onTagContextMenu={handleTagContextMenu}
+        tagEditor={tagEditor}
+        onTagEditorSubmit={(name) => void handleRenameTag(name)}
+        onTagEditorCancel={() => setTagEditor(null)}
         onSelectCategory={handleSelectCategory}
         onSelectTag={handleSelectTag}
         onOpenTemplates={() => setShowTemplates(true)}
@@ -1244,7 +1587,8 @@ export default function App() {
             selectedId={selectedEntry?.id ?? null}
             onSelect={setSelectedId}
             onToggleFavorite={handleToggleFavorite}
-            onNewEntry={() => setShowNewEntry(true)}
+            onNewEntry={inRecycleBin ? undefined : () => setShowNewEntry(true)}
+            onEmptyRecycleBin={inRecycleBin ? () => setPendingEmpty(true) : undefined}
             onEntryDoubleClick={handleEntryDoubleClick}
             onEntryContextMenu={(event, entry) => {
               setContextMenu({ x: event.clientX, y: event.clientY, entry });
@@ -1257,6 +1601,9 @@ export default function App() {
                 entry={selectedEntry}
                 template={selectedTemplate}
                 templates={vault.templates}
+                groups={groups}
+                recycleBinId={recycleBin?.id ?? null}
+                onRestore={handleRestoreEntry}
                 suggestions={settings.showSuggestions ? fieldSuggestions : undefined}
                 hideTotp={settings.hideTotp}
                 hideNotes={settings.hideNotes}
@@ -1265,6 +1612,7 @@ export default function App() {
                 onCopy={handleCopy}
                 onSave={handleSaveEntry}
                 onDelete={handleDeleteEntry}
+                onDeleteRecycle={handleDeleteToRecycle}
                 onToggleFavorite={handleToggleFavorite}
                 onConnectWifi={handleConnectWifi}
                 onAzureUpload={handleAzureUpload}
@@ -1279,9 +1627,6 @@ export default function App() {
                 </span>
                 <strong>{t("Nada seleccionado")}</strong>
                 <p>{t("Elegí una entrada de la lista o creá una nueva.")}</p>
-                <button type="button" className="primary-button small" onClick={() => setShowNewEntry(true)}>
-                  {t("Nueva entrada")}
-                </button>
               </div>
             )}
           </main>
@@ -1337,16 +1682,167 @@ export default function App() {
 
       {pendingDelete ? (
         <ConfirmDialog
-          title={t("Eliminar entrada")}
-          message={t("¿Eliminar “{title}”? Esta acción no se puede deshacer.", { title: pendingDelete.title })}
+          title={pendingDelete.permanent ? t("Eliminar entrada") : t("Mover a la papelera")}
+          message={
+            pendingDelete.permanent
+              ? t("¿Eliminar “{title}”? Esta acción no se puede deshacer.", { title: pendingDelete.title })
+              : t("¿Mover “{title}” a la papelera?", { title: pendingDelete.title })
+          }
+          confirmLabel={pendingDelete.permanent ? t("Eliminar") : t("Mover")}
+          cancelLabel={t("Cancelar")}
+          onConfirm={() => {
+            const { id, permanent } = pendingDelete;
+            setPendingDelete(null);
+            void deleteEntryById(id, permanent);
+          }}
+          onCancel={() => setPendingDelete(null)}
+        />
+      ) : null}
+
+      {pendingEmpty ? (
+        <ConfirmDialog
+          title={t("Vaciar papelera")}
+          message={t("¿Vaciar la papelera y borrar definitivamente todo su contenido?")}
+          confirmLabel={t("Vaciar")}
+          cancelLabel={t("Cancelar")}
+          onConfirm={() => {
+            setPendingEmpty(false);
+            void emptyRecycleBin();
+          }}
+          onCancel={() => setPendingEmpty(false)}
+        />
+      ) : null}
+
+      {pendingGroupDelete ? (
+        <ConfirmDialog
+          title={t("Eliminar carpeta")}
+          message={t("¿Eliminar la carpeta «{name}» y todo su contenido?", {
+            name: pendingGroupDelete.name,
+          })}
           confirmLabel={t("Eliminar")}
           cancelLabel={t("Cancelar")}
           onConfirm={() => {
-            const { id } = pendingDelete;
-            setPendingDelete(null);
-            void deleteEntryById(id);
+            const { id } = pendingGroupDelete;
+            setPendingGroupDelete(null);
+            void handleDeleteGroup(id);
           }}
-          onCancel={() => setPendingDelete(null)}
+          onCancel={() => setPendingGroupDelete(null)}
+        />
+      ) : null}
+
+      {expiryNotice ? (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setExpiryNotice(null);
+          }}
+        >
+          <div
+            className="modal confirm-modal"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="expiry-dialog-title"
+          >
+            <div className="modal-header">
+              <div className="modal-title-row">
+                <span className="confirm-icon">
+                  <CalendarClock size={18} aria-hidden="true" />
+                </span>
+                <div>
+                  <span className="eyebrow">{t("Aviso")}</span>
+                  <h2 id="expiry-dialog-title">{t("Entradas por vencer")}</h2>
+                </div>
+              </div>
+            </div>
+            <div className="modal-body">
+              <p className="confirm-message">
+                {expiryNotice.total === 1
+                  ? t("1 entrada vence en {days} días o menos:", { days: settings.expiryWarnDays })
+                  : t("{count} entradas vencen en {days} días o menos:", {
+                      count: expiryNotice.total,
+                      days: settings.expiryWarnDays,
+                    })}
+              </p>
+              <ul className="expiry-list">
+                {expiryNotice.titles.map((title) => (
+                  <li key={title}>{title}</li>
+                ))}
+              </ul>
+              {expiryNotice.total > expiryNotice.titles.length ? (
+                <p className="modal-hint">
+                  {t("y {count} más…", {
+                    count: expiryNotice.total - expiryNotice.titles.length,
+                  })}
+                </p>
+              ) : null}
+            </div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="ghost-button"
+                autoFocus
+                onClick={() => setExpiryNotice(null)}
+              >
+                {t("Entendido")}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {groupContextMenu && contextGroup ? (
+        <GroupContextMenu
+          x={groupContextMenu.x}
+          y={groupContextMenu.y}
+          isRecycleBin={groupContextMenu.groupId === recycleBin?.id}
+          onNewSub={() =>
+            setGroupEditor({
+              mode: "create",
+              id: null,
+              parent: groupContextMenu.groupId,
+              name: "",
+            })
+          }
+          onRename={() =>
+            setGroupEditor({
+              mode: "rename",
+              id: contextGroup.id,
+              parent: contextGroup.parent,
+              name: contextGroup.name,
+            })
+          }
+          onClone={() => {
+            void handleCloneGroup(contextGroup.id);
+          }}
+          onDelete={() =>
+            setPendingGroupDelete({ id: contextGroup.id, name: contextGroup.name })
+          }
+          onEmptyRecycleBin={() => setPendingEmpty(true)}
+          onClose={() => setGroupContextMenu(null)}
+        />
+      ) : null}
+
+      {tagContextMenu ? (
+        <TagContextMenu
+          x={tagContextMenu.x}
+          y={tagContextMenu.y}
+          onRename={() => setTagEditor({ from: tagContextMenu.tag })}
+          onDelete={() => setPendingTagDelete({ tag: tagContextMenu.tag })}
+          onClose={() => setTagContextMenu(null)}
+        />
+      ) : null}
+
+      {pendingTagDelete ? (
+        <ConfirmDialog
+          title={t("Eliminar etiqueta")}
+          message={t("¿Eliminar la etiqueta «{tag}» de todas las entradas?", {
+            tag: pendingTagDelete.tag,
+          })}
+          confirmLabel={t("Eliminar")}
+          cancelLabel={t("Cancelar")}
+          onConfirm={() => void confirmTagDelete()}
+          onCancel={() => setPendingTagDelete(null)}
         />
       ) : null}
 
@@ -1364,7 +1860,7 @@ export default function App() {
             setContextMenu(null);
           }}
           onDelete={() => {
-            void handleDeleteEntry(contextMenu.entry.id);
+            void handleDeleteEntry(contextMenu.entry.id, false);
             setContextMenu(null);
           }}
           onClose={() => setContextMenu(null)}

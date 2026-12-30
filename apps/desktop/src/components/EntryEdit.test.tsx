@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../test/renderWithProviders";
 import * as tauri from "../lib/tauri";
 import { BUILTIN_TEMPLATES } from "../data/templates";
+import type { RpcGroup } from "../lib/tauri";
 import type { VaultEntry } from "../types";
 import { EntryEdit } from "./EntryEdit";
 
@@ -41,21 +42,28 @@ function renderEdit(
   onAzureUpload = vi.fn().mockResolvedValue({ error: null, fields: {} }),
   onCopy = vi.fn(),
   onAzurePull = vi.fn().mockResolvedValue({ error: null, changed: [], fields: {} }),
+  groups: RpcGroup[] = [],
+  recycleBinId: string | null = null,
 ) {
   const onSave = vi.fn();
+  const onDelete = vi.fn();
+  const onDeleteRecycle = vi.fn();
   renderWithProviders(
     <EntryEdit
       entry={current}
       templates={BUILTIN_TEMPLATES}
+      groups={groups}
+      recycleBinId={recycleBinId}
       onSave={onSave}
       onCancel={vi.fn()}
-      onDelete={vi.fn()}
+      onDelete={onDelete}
+      onDeleteRecycle={onDeleteRecycle}
       onAzureUpload={onAzureUpload}
       onAzurePull={onAzurePull}
       onCopy={onCopy}
     />,
   );
-  return { onSave, onAzureUpload, onCopy, onAzurePull };
+  return { onSave, onDelete, onDeleteRecycle, onAzureUpload, onCopy, onAzurePull };
 }
 
 afterEach(() => {
@@ -201,5 +209,37 @@ describe("EntryEdit · selectores de suscripción y Key Vault (azkv)", () => {
     await waitFor(() => expect(tauri.azureSubscriptions).not.toHaveBeenCalled());
     expect(screen.queryByLabelText("Key Vault de destino")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Suscripción")).not.toBeInTheDocument();
+  });
+
+  it("ofrece mover a la papelera y borrar definitivo como acciones separadas", () => {
+    const { onDelete, onDeleteRecycle } = renderEdit();
+    fireEvent.click(screen.getByRole("button", { name: "Mover a la papelera" }));
+    expect(onDeleteRecycle).toHaveBeenCalledTimes(1);
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar entrada" }));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("excluye la papelera del selector de carpeta", () => {
+    const groups: RpcGroup[] = [
+      { id: "bin1", name: "Recycle bin", parent: null },
+      { id: "g1", name: "Cikume", parent: null },
+    ];
+    renderEdit(entry, undefined, undefined, undefined, groups, "bin1");
+    expect(screen.queryByRole("option", { name: "Recycle bin" })).toBeNull();
+    expect(screen.getByRole("option", { name: "Cikume" })).toBeDefined();
+  });
+
+  it("cambia la carpeta de la entrada desde el selector", async () => {
+    const groups: RpcGroup[] = [
+      { id: "g1", name: "Cikume", parent: null },
+      { id: "g2", name: "srac", parent: "g1" },
+    ];
+    const { onSave } = renderEdit(entry, undefined, undefined, undefined, groups);
+    fireEvent.change(screen.getByLabelText("Carpeta"), { target: { value: "g2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ groupId: "g2" })),
+    );
   });
 });

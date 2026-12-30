@@ -78,6 +78,12 @@ export function getExpiryInfo(value: string | undefined, now = new Date()): Expi
   return { label: "Vigente", tone: "ok", days };
 }
 
+export function expiringWithin(value: string | undefined, days: number, now = new Date()): boolean {
+  if (days <= 0) return false;
+  const info = getExpiryInfo(value, now);
+  return info.days !== null && info.days >= 0 && info.days <= days;
+}
+
 export function formatRelativeDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";

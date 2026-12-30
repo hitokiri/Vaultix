@@ -556,7 +556,7 @@ describe("Vaultix desktop (Tauri real)", () => {
     fireEvent.contextMenu(within(list).getByText("GitHub"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Eliminar" }));
     expect(
-      await screen.findByRole("heading", { name: "Eliminar entrada" }),
+      await screen.findByRole("heading", { name: "Mover a la papelera" }),
     ).toBeInTheDocument();
   });
 
@@ -747,17 +747,28 @@ describe("Vaultix desktop (Tauri real)", () => {
     expect(screen.getByRole("heading", { name: "GitHub" })).toBeInTheDocument();
   });
 
-  it("elimina la entrada al aceptar la confirmación", async () => {
+  it("mueve la entrada a la papelera al aceptar la confirmación", async () => {
     await unlockVault();
 
     fireEvent.keyDown(window, { key: "Backspace", ctrlKey: true, shiftKey: true });
 
     const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mover" }));
+
+    await waitFor(() => expect(entryDelete).toHaveBeenCalledWith(expect.any(String), false));
+    expect(await screen.findByText("Entrada movida a la papelera.")).toBeInTheDocument();
+  });
+
+  it("borra definitivamente desde el formulario de edición", async () => {
+    await unlockVault();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar entrada" }));
+
+    const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Eliminar" }));
 
-    await waitFor(() => expect(entryDelete).toHaveBeenCalledTimes(1));
-    expect(screen.queryByRole("heading", { name: "GitHub" })).not.toBeInTheDocument();
-    expect(await screen.findByText("Entrada eliminada")).toBeInTheDocument();
+    await waitFor(() => expect(entryDelete).toHaveBeenCalledWith(expect.any(String), true));
   });
 
   it("elimina de inmediato cuando la confirmación está desactivada", async () => {

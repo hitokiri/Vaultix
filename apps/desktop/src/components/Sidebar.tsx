@@ -1,7 +1,10 @@
-import { useMemo } from "react";
-import { Layers, ShieldCheck, Star } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
+import { Folder, Layers, Plus, ShieldCheck, Star, Trash2 } from "lucide-react";
 import logoUrl from "@assets/logo.svg";
 import type { Category, CategoryId, Template, VaultEntry } from "../types";
+import type { RpcGroup } from "../lib/tauri";
+import { ENTRY_DRAG_TYPE } from "../lib/drag";
 import { useI18n } from "../lib/i18n";
 import { Icon } from "./Icon";
 
@@ -11,6 +14,27 @@ interface SidebarProps {
   categories: Category[];
   templates: Template[];
   entries: VaultEntry[];
+  groups: RpcGroup[];
+  recycleBinId: string | null;
+  recycleBinName: string;
+  recycleBinCount: number;
+  selectedGroupId: string | null;
+  onSelectGroup: (id: string | null) => void;
+  groupEditor: {
+    mode: "create" | "rename";
+    id: string | null;
+    parent: string | null;
+    name: string;
+  } | null;
+  onGroupEditorSubmit: (name: string) => void;
+  onGroupEditorCancel: () => void;
+  onNewFolder: () => void;
+  onGroupContextMenu: (event: ReactMouseEvent, groupId: string) => void;
+  onMoveEntry: (entryId: string, groupId: string | null) => void;
+  onTagContextMenu: (event: ReactMouseEvent, tag: string) => void;
+  tagEditor: { from: string } | null;
+  onTagEditorSubmit: (name: string) => void;
+  onTagEditorCancel: () => void;
   selectedCategory: CategoryFilter;
   selectedTag: string | null;
   onSelectCategory: (category: CategoryFilter) => void;
@@ -25,6 +49,22 @@ export function Sidebar({
   categories,
   templates,
   entries,
+  groups,
+  recycleBinId,
+  recycleBinName,
+  recycleBinCount,
+  selectedGroupId,
+  onSelectGroup,
+  groupEditor,
+  onGroupEditorSubmit,
+  onGroupEditorCancel,
+  onNewFolder,
+  onGroupContextMenu,
+  onMoveEntry,
+  onTagContextMenu,
+  tagEditor,
+  onTagEditorSubmit,
+  onTagEditorCancel,
   selectedCategory,
   selectedTag,
   onSelectCategory,
@@ -55,6 +95,136 @@ export function Sidebar({
     }
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [entries]);
+
+  const [newGroupName, setNewGroupName] = useState("");
+  const [dragActive, setDragActive] = useState(false);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+
+  useEffect(() => {
+    function onWindowDragStart(event: DragEvent) {
+      if (event.dataTransfer?.types.includes(ENTRY_DRAG_TYPE)) setDragActive(true);
+    }
+    function onWindowDragEnd() {
+      setDragActive(false);
+      setDropTarget(null);
+    }
+    window.addEventListener("dragstart", onWindowDragStart);
+    window.addEventListener("dragend", onWindowDragEnd);
+    return () => {
+      window.removeEventListener("dragstart", onWindowDragStart);
+      window.removeEventListener("dragend", onWindowDragEnd);
+    };
+  }, []);
+
+  useEffect(() => {
+    setNewGroupName(groupEditor?.name ?? "");
+  }, [groupEditor]);
+
+  const [newTagName, setNewTagName] = useState("");
+
+  useEffect(() => {
+    setNewTagName(tagEditor?.from ?? "");
+  }, [tagEditor]);
+
+  function submitTag() {
+    const name = newTagName.trim();
+    if (!name) {
+      onTagEditorCancel();
+      return;
+    }
+    onTagEditorSubmit(name);
+  }
+
+  const groupCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const entry of entries) {
+      if (!entry.groupId) continue;
+      counts.set(entry.groupId, (counts.get(entry.groupId) ?? 0) + 1);
+    }
+    return counts;
+  }, [entries]);
+
+  const groupChildren = useMemo(() => {
+    const map = new Map<string | null, RpcGroup[]>();
+    for (const group of groups) {
+      const list = map.get(group.parent) ?? [];
+      list.push(group);
+      map.set(group.parent, list);
+    }
+    return map;
+  }, [groups]);
+
+  function renderGroups(parent: string | null, depth: number) {
+    const children = (groupChildren.get(parent) ?? []).filter(
+      (group) => group.id !== recycleBinId,
+    );
+    return children.map((group) => (
+      <Fragment key={group.id}>
+        {groupEditor?.mode === "rename" && groupEditor.id === group.id ? (
+          renderGroupNameInput(group.id)
+        ) : (
+          <button
+            type="button"
+            className={`nav-item ${selectedGroupId === group.id ? "active" : ""} ${
+              dragActive ? "drop-hint" : ""
+            } ${dropTarget === group.id ? "drop-target" : ""}`}
+            style={{ paddingLeft: `${12 + depth * 14}px` }}
+            onClick={() => onSelectGroup(selectedGroupId === group.id ? null : group.id)}
+            onContextMenu={(event) => onGroupContextMenu(event, group.id)}
+            onDragOver={(event) => {
+              if (!event.dataTransfer.types.includes(ENTRY_DRAG_TYPE)) return;
+              event.preventDefault();
+              event.stopPropagation();
+              event.dataTransfer.dropEffect = "move";
+              setDropTarget(group.id);
+            }}
+            onDrop={(event) => {
+              const entryId = event.dataTransfer.getData(ENTRY_DRAG_TYPE);
+              event.preventDefault();
+              event.stopPropagation();
+              setDropTarget(null);
+              if (entryId) onMoveEntry(entryId, group.id);
+            }}
+          >
+            <Folder size={17} aria-hidden="true" />
+            <span className="nav-label">{group.name}</span>
+            <span className="nav-count">{groupCounts.get(group.id) ?? 0}</span>
+          </button>
+        )}
+        {renderGroups(group.id, depth + 1)}
+      </Fragment>
+    ));
+  }
+
+  function submitGroupName() {
+    const name = newGroupName.trim();
+    if (!name) {
+      onGroupEditorCancel();
+      return;
+    }
+    onGroupEditorSubmit(name);
+  }
+
+  function renderGroupNameInput(key: string) {
+    return (
+      <input
+        key={key}
+        className="text-input folder-create-input"
+        autoFocus
+        value={newGroupName}
+        placeholder={t("Nombre de la carpeta")}
+        onChange={(event) => setNewGroupName(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            submitGroupName();
+          } else if (event.key === "Escape") {
+            onGroupEditorCancel();
+          }
+        }}
+        onBlur={submitGroupName}
+      />
+    );
+  }
 
   const favoritesCount = entries.filter((entry) => entry.favorite).length;
 
@@ -94,6 +264,50 @@ export function Sidebar({
           </button>
         </div>
 
+        <div
+          className={`nav-group ${dropTarget === "root" ? "drop-root" : ""}`}
+          onDragOver={(event) => {
+            if (!event.dataTransfer.types.includes(ENTRY_DRAG_TYPE)) return;
+            if ((event.target as HTMLElement).closest("[data-drop='none']")) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+            setDropTarget("root");
+          }}
+          onDrop={(event) => {
+            if ((event.target as HTMLElement).closest("[data-drop='none']")) return;
+            const entryId = event.dataTransfer.getData(ENTRY_DRAG_TYPE);
+            event.preventDefault();
+            setDropTarget(null);
+            if (entryId) onMoveEntry(entryId, null);
+          }}
+        >
+          <span className="nav-heading">{t("Carpetas")}</span>
+          {recycleBinId ? (
+            <button
+              type="button"
+              className={`nav-item ${selectedGroupId === recycleBinId ? "active" : ""}`}
+              onClick={() =>
+                onSelectGroup(selectedGroupId === recycleBinId ? null : recycleBinId)
+              }
+              onContextMenu={(event) => onGroupContextMenu(event, recycleBinId)}
+              data-drop="none"
+            >
+              <Trash2 size={17} aria-hidden="true" />
+              <span className="nav-label">{recycleBinName}</span>
+              <span className="nav-count">{recycleBinCount}</span>
+            </button>
+          ) : null}
+          {renderGroups(null, 0)}
+          {groupEditor?.mode === "create" ? (
+            renderGroupNameInput("create")
+          ) : (
+            <button type="button" className="nav-item" onClick={onNewFolder}>
+              <Plus size={17} aria-hidden="true" />
+              <span className="nav-label">{t("Nueva carpeta")}</span>
+            </button>
+          )}
+        </div>
+
         <div className="nav-group">
           <span className="nav-heading">{t("Categorías")}</span>
           {categories.map((category) => (
@@ -114,17 +328,37 @@ export function Sidebar({
           <div className="nav-group">
             <span className="nav-heading">{t("Etiquetas")}</span>
             <div className="tag-cloud">
-              {tagCounts.map(([tag, count]) => (
-                <button
-                  type="button"
-                  key={tag}
-                  className={`tag-filter ${selectedTag === tag ? "active" : ""}`}
-                  onClick={() => onSelectTag(selectedTag === tag ? null : tag)}
-                >
-                  #{tag}
-                  <span>{count}</span>
-                </button>
-              ))}
+              {tagCounts.map(([tag, count]) =>
+                tagEditor?.from === tag ? (
+                  <input
+                    key={tag}
+                    className="text-input folder-create-input"
+                    autoFocus
+                    value={newTagName}
+                    placeholder={t("Nombre de la etiqueta")}
+                    onChange={(event) => setNewTagName(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        submitTag();
+                      } else if (event.key === "Escape") {
+                        onTagEditorCancel();
+                      }
+                    }}
+                    onBlur={submitTag}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    key={tag}
+                    className={`tag-filter ${selectedTag === tag ? "active" : ""}`}
+                    onClick={() => onSelectTag(selectedTag === tag ? null : tag)}
+                    onContextMenu={(event) => onTagContextMenu(event, tag)}
+                  >
+                    #{tag}
+                    <span>{count}</span>
+                  </button>
+                ),
+              )}
             </div>
           </div>
         ) : null}

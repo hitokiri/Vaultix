@@ -14,7 +14,7 @@ import {
   vaultTransformKdf,
 } from "../lib/tauri";
 import type { BackupSettings, KdfInfo } from "../lib/tauri";
-import { formatShortcut, isMacPlatform, CLIPBOARD_CLEAR_OPTIONS, DEFAULT_SETTINGS } from "../lib/settings";
+import { formatShortcut, isMacPlatform, CLIPBOARD_CLEAR_OPTIONS, DEFAULT_SETTINGS, EXPIRY_WARN_OPTIONS } from "../lib/settings";
 import type { DoubleClickAction, FontSize, Settings, ToolbarButtonStyle } from "../lib/settings";
 import { IDLE_LOCK_DEFAULT_MINUTES, IDLE_LOCK_OPTIONS } from "../lib/idleLock";
 
@@ -28,7 +28,11 @@ type ShortcutId =
   | "copyUsername"
   | "toggleFavorite"
   | "openSettings"
-  | "openDocs";
+  | "openDocs"
+  | "nextEntry"
+  | "prevEntry"
+  | "editEntry"
+  | "refreshVault";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "general", label: "General" },
@@ -52,6 +56,14 @@ const SHORTCUT_ROWS: { id: ShortcutId; label: string; hint: string }[] = [
   { id: "copyPassword", label: "Copiar la contraseña", hint: "De la entrada seleccionada." },
   { id: "copyUsername", label: "Copiar el usuario", hint: "De la entrada seleccionada." },
   { id: "toggleFavorite", label: "Alternar favorito", hint: "De la entrada seleccionada." },
+  { id: "nextEntry", label: "Entrada siguiente", hint: "Mueve la selección en la lista." },
+  { id: "prevEntry", label: "Entrada anterior", hint: "Mueve la selección en la lista." },
+  { id: "editEntry", label: "Editar entrada", hint: "Abre el formulario de la entrada seleccionada." },
+  {
+    id: "refreshVault",
+    label: "Recargar la bóveda",
+    hint: "Fuerza la recarga del archivo desde el disco.",
+  },
   {
     id: "openSettings",
     label: "Abrir ajustes",
@@ -377,14 +389,7 @@ export function SettingsModal({
                 </div>
               </div>
 
-              <label className="checkbox-row">
-                <input
-                  type="checkbox"
-                  checked={settings.minimizeAfterUnlock}
-                  onChange={(event) => onChange({ minimizeAfterUnlock: event.target.checked })}
-                />
-                <span>{t("Minimizar la ventana al desbloquear la bóveda")}</span>
-              </label>
+
 
               <label className="checkbox-row">
                 <input
@@ -394,6 +399,53 @@ export function SettingsModal({
                 />
                 <span>{t("Mostrar sugerencias de autocompletado en los campos")}</span>
               </label>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={settings.autostart}
+                  onChange={(event) => onChange({ autostart: event.target.checked })}
+                />
+                <span>{t("Iniciar Vaultix con el sistema")}</span>
+              </label>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={settings.openLastVault}
+                  onChange={(event) => onChange({ openLastVault: event.target.checked })}
+                />
+                <span>{t("Abrir la última bóveda al iniciar")}</span>
+              </label>
+
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <strong>{t("Mostrar entradas que vencen en")}</strong>
+                  <span className="modal-hint">
+                    {t(
+                      "Al desbloquear, se muestran las entradas cuya fecha de vencimiento cae en ese plazo.",
+                    )}
+                  </span>
+                </div>
+                <div className="settings-row-control">
+                  <select
+                    className="text-input settings-select"
+                    value={settings.expiryWarnDays}
+                    onChange={(event) => onChange({ expiryWarnDays: Number(event.target.value) })}
+                    aria-label={t("Mostrar entradas que vencen en")}
+                  >
+                    {EXPIRY_WARN_OPTIONS.map((days) => (
+                      <option key={days} value={days}>
+                        {days === 0
+                          ? t("Desactivado")
+                          : days === 1
+                            ? t("1 día")
+                            : t("{days} días", { days })}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
 
               <div className="settings-row">
                 <div className="settings-row-text">
@@ -908,6 +960,18 @@ export function SettingsModal({
               </label>
               <p className="modal-hint">
                 {t("Cerrar la ventana oculta la app en lugar de terminarla.")}
+              </p>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={settings.hideOnMinimize}
+                  onChange={(event) => onChange({ hideOnMinimize: event.target.checked })}
+                />
+                <span>{t("Ocultar la ventana al minimizarla")}</span>
+              </label>
+              <p className="modal-hint">
+                {t("La ventana queda solo en la bandeja hasta volver a mostrarla.")}
               </p>
 
               <div className="settings-row">
