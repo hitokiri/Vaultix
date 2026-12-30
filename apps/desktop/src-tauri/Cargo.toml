@@ -27,7 +27,7 @@ url = "2"
 chrono = "0.4"
 uuid = "1"
 base64 = "0.22"
-getrandom = "0.2"
+getrandom = "0.4"
 keepass = { version = "0.18.9", features = ["save_kdbx4"] }
 keyring = { version = "4", features = ["v1"] }
 tempfile = "3"
