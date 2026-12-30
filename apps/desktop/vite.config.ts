@@ -26,6 +26,8 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     globals: true,
+    // los specs de Playwright (e2e/) los corre el runner propio, no vitest
+    exclude: ["**/node_modules/**", "**/dist/**", "e2e/**"],
     server: {
       deps: {
         // sin esto, vitest externaliza los .md?raw de docs/ y Node los resuelve contra el cwd
