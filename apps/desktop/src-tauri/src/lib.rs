@@ -23,6 +23,96 @@ use tauri::{Emitter, Manager};
 use file_watch::FileWatcher;
 use state::AppState;
 
+/// Restaura la ventana cuando se intenta abrir una segunda instancia.
+fn on_second_instance(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+/// Intercepta el cierre: si el ajuste pide minimizar, se rechaza y se minimiza.
+fn handle_window_event<R: tauri::Runtime>(window: &tauri::Window<R>, event: &tauri::WindowEvent) {
+    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+        let minimize = window
+            .state::<AppState>()
+            .close_minimize
+            .lock()
+            .map(|flag| *flag)
+            .unwrap_or(false);
+        if minimize {
+            api.prevent_close();
+            let _ = window.minimize();
+        }
+    }
+}
+
+/// Vigila la minimización desde un hilo nativo: WebKitGTK pausa el JavaScript
+/// con la ventana minimizada, así que el frontend no puede enterarse por sí solo.
+fn spawn_minimize_watch(app_handle: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        let mut was_minimized = false;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let Some(window) = app_handle.get_webview_window("main") else {
+                continue;
+            };
+            let state = app_handle.state::<AppState>();
+            let hide = state
+                .hide_on_minimize
+                .lock()
+                .map(|flag| *flag)
+                .unwrap_or(false);
+            let lock = state
+                .lock_on_minimize
+                .lock()
+                .map(|flag| *flag)
+                .unwrap_or(false);
+            if !window.is_minimized().unwrap_or(false) {
+                was_minimized = false;
+                continue;
+            }
+            if was_minimized {
+                continue;
+            }
+            was_minimized = true;
+            if hide && window.is_visible().unwrap_or(false) {
+                let _ = window.hide();
+            }
+            if lock {
+                let _ = app_handle.emit(
+                    session_lock::SESSION_LOCK_EVENT,
+                    serde_json::json!({ "locked": true }),
+                );
+            }
+        }
+    });
+}
+
+/// Cablea los servicios que viven toda la vida de la app.
+fn run_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    session_lock::spawn(app.handle().clone());
+    spawn_minimize_watch(app.handle().clone());
+    let watcher = app.state::<AppState>().watcher.clone();
+    file_watch::spawn(app.handle().clone(), watcher);
+    if let Err(error) = tray::spawn(app) {
+        eprintln!("la bandeja del sistema no está disponible en este entorno: {error}");
+    }
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+    if let Err(error) =
+        app.global_shortcut()
+            .on_shortcut(auto_type::AUTO_TYPE_SHORTCUT, move |app, _, event| {
+                if event.state == ShortcutState::Pressed {
+                    let _ = app.emit(auto_type::AUTO_TYPE_REQUEST_EVENT, ());
+                }
+            })
+    {
+        eprintln!("el hotkey global de Auto-Type no está disponible: {error}");
+    }
+    Ok(())
+}
+
 pub fn run() {
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -30,11 +120,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            on_second_instance(app);
         }))
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -42,20 +128,7 @@ pub fn run() {
         ))
         // El cierre se intercepta en Rust porque es la única vía fiable en todos
         // los SO: si el ajuste pide minimizar, se rechaza el cierre y se minimiza.
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let minimize = window
-                    .state::<AppState>()
-                    .close_minimize
-                    .lock()
-                    .map(|flag| *flag)
-                    .unwrap_or(false);
-                if minimize {
-                    api.prevent_close();
-                    let _ = window.minimize();
-                }
-            }
-        });
+        .on_window_event(handle_window_event);
 
     // VAULTIX_DISABLE_UPDATER=1 desactiva las actualizaciones automáticas (kill switch)
     if std::env::var("VAULTIX_DISABLE_UPDATER").is_err() {
@@ -75,66 +148,7 @@ pub fn run() {
             hide_on_minimize: Mutex::new(false),
             lock_on_minimize: Mutex::new(false),
         })
-        .setup(|app| {
-            session_lock::spawn(app.handle().clone());
-            // WebKitGTK pausa el JavaScript cuando la ventana está minimizada,
-            // así que el ajuste «minimizar» se vigila desde un hilo nativo.
-            let app_handle = app.handle().clone();
-            std::thread::spawn(move || {
-                let mut was_minimized = false;
-                loop {
-                    std::thread::sleep(std::time::Duration::from_millis(300));
-                    let Some(window) = app_handle.get_webview_window("main") else {
-                        continue;
-                    };
-                    let state = app_handle.state::<AppState>();
-                    let hide = state
-                        .hide_on_minimize
-                        .lock()
-                        .map(|flag| *flag)
-                        .unwrap_or(false);
-                    let lock = state
-                        .lock_on_minimize
-                        .lock()
-                        .map(|flag| *flag)
-                        .unwrap_or(false);
-                    if !window.is_minimized().unwrap_or(false) {
-                        was_minimized = false;
-                        continue;
-                    }
-                    if was_minimized {
-                        continue;
-                    }
-                    was_minimized = true;
-                    if hide && window.is_visible().unwrap_or(false) {
-                        let _ = window.hide();
-                    }
-                    if lock {
-                        let _ = app_handle.emit(
-                            session_lock::SESSION_LOCK_EVENT,
-                            serde_json::json!({ "locked": true }),
-                        );
-                    }
-                }
-            });
-            let watcher = app.state::<AppState>().watcher.clone();
-            file_watch::spawn(app.handle().clone(), watcher);
-            if let Err(error) = tray::spawn(app) {
-                eprintln!("la bandeja del sistema no está disponible en este entorno: {error}");
-            }
-            use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
-            if let Err(error) = app.global_shortcut().on_shortcut(
-                auto_type::AUTO_TYPE_SHORTCUT,
-                move |app, _, event| {
-                    if event.state == ShortcutState::Pressed {
-                        let _ = app.emit(auto_type::AUTO_TYPE_REQUEST_EVENT, ());
-                    }
-                },
-            ) {
-                eprintln!("el hotkey global de Auto-Type no está disponible: {error}");
-            }
-            Ok(())
-        })
+        .setup(run_setup)
         .invoke_handler(tauri::generate_handler![
             commands::vault_open,
             commands::vault_create,
