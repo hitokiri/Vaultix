@@ -735,6 +735,7 @@ describe("Vaultix desktop (Tauri real)", () => {
 
   it("pide confirmación antes de eliminar una entrada y cancelar la conserva", async () => {
     await unlockVault();
+    await screen.findByText("GitHub", { selector: ".entry-title" });
 
     fireEvent.keyDown(window, { key: "Backspace", ctrlKey: true, shiftKey: true });
 
@@ -749,6 +750,7 @@ describe("Vaultix desktop (Tauri real)", () => {
 
   it("mueve la entrada a la papelera al aceptar la confirmación", async () => {
     await unlockVault();
+    await screen.findByText("GitHub", { selector: ".entry-title" });
 
     fireEvent.keyDown(window, { key: "Backspace", ctrlKey: true, shiftKey: true });
 
@@ -774,6 +776,7 @@ describe("Vaultix desktop (Tauri real)", () => {
   it("elimina de inmediato cuando la confirmación está desactivada", async () => {
     window.localStorage.setItem("vaultix.settings", JSON.stringify({ confirmDelete: false }));
     await unlockVault();
+    await screen.findByText("GitHub", { selector: ".entry-title" });
 
     fireEvent.keyDown(window, { key: "Backspace", ctrlKey: true, shiftKey: true });
 
