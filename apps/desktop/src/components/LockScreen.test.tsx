@@ -58,6 +58,14 @@ describe("LockScreen · keychain del sistema", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
+  it("muestra la versión de la app junto a la marca", async () => {
+    mockTauri();
+
+    renderWithProviders(<LockScreen vaultName="" appVersion="0.1.1" onUnlock={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByText("v0.1.1")).toBeInTheDocument());
+  });
+
   it("precarga la contraseña recordada y deja el check marcado", async () => {
     mockTauri();
     vi.mocked(tauri.keychainRead).mockResolvedValue("recordada123");

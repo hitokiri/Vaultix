@@ -3,14 +3,16 @@ import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
 // Vite 8 no resuelve imports relativos fuera de la raíz del proyecto, así que
-// docs/ (manuales de usuario) se importa vía el alias @docs con ruta absoluta.
+// docs/ (manuales de usuario) y el logo del repo se importan vía alias con
+// ruta absoluta (@docs y @assets).
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 const docsDir = fileURLToPath(new URL("../../docs", import.meta.url));
+const assetsDir = fileURLToPath(new URL("../../assets", import.meta.url));
 
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    alias: { "@docs": docsDir },
+    alias: { "@docs": docsDir, "@assets": assetsDir },
   },
   server: {
     port: 1420,

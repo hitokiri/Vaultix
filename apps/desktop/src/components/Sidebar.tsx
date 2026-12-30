@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { Layers, ShieldCheck, Star, Vault } from "lucide-react";
+import { Layers, ShieldCheck, Star } from "lucide-react";
+import logoUrl from "@assets/logo.svg";
 import type { Category, CategoryId, Template, VaultEntry } from "../types";
 import { useI18n } from "../lib/i18n";
 import { Icon } from "./Icon";
@@ -64,9 +65,7 @@ export function Sidebar({
   return (
     <aside className="sidebar">
       <div className="brand">
-        <span className="brand-mark">
-          <Vault size={20} aria-hidden="true" />
-        </span>
+        <img src={logoUrl} alt="" className="brand-mark" />
         <div>
           <strong className="brand-name">Vaultix</strong>
           <span className="brand-sub">{t("Bóveda personal")}</span>

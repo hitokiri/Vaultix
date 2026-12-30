@@ -13,8 +13,8 @@ import {
   ShieldCheck,
   Smartphone,
   Usb,
-  Vault,
 } from "lucide-react";
+import logoUrl from "@assets/logo.svg";
 import { type VaultFile } from "../data/files";
 import {
   fileTrash,
@@ -43,6 +43,7 @@ interface RealUnlockOptions {
 
 interface LockScreenProps {
   vaultName: string;
+  appVersion?: string;
   onUnlock: () => void;
   onRealUnlock?: (options: RealUnlockOptions) => Promise<string | null>;
   onPasskeyUnlock?: (path: string) => Promise<string | null>;
@@ -54,7 +55,7 @@ function baseName(path: string): string {
   return path.split("/").pop() ?? path;
 }
 
-export function LockScreen({ vaultName, onUnlock, onRealUnlock, onPasskeyUnlock }: LockScreenProps) {
+export function LockScreen({ vaultName, appVersion, onUnlock, onRealUnlock, onPasskeyUnlock }: LockScreenProps) {
   const { t } = useI18n();
   const [files, setFiles] = useState<VaultFile[]>([]);
   const [activeFile, setActiveFile] = useState<VaultFile | null>(null);
@@ -236,12 +237,13 @@ export function LockScreen({ vaultName, onUnlock, onRealUnlock, onPasskeyUnlock 
     <div className="lock-screen">
       <div className="lock-shell">
         <div className="lock-brand-row">
-          <span className="lock-mark">
-            <Vault size={28} aria-hidden="true" />
-          </span>
+          <img src={logoUrl} alt="" className="lock-mark" />
           <div>
             <span className="lock-brand-name">Vaultix</span>
-            <span className="lock-brand-sub">{t("Bóveda local-first · KDBX 4.1")}</span>
+            <span className="lock-brand-sub">
+              {t("Bóveda local-first · KDBX 4.1")}
+              {appVersion ? <span className="pill pill-neutral">v{appVersion}</span> : null}
+            </span>
           </div>
         </div>
 
