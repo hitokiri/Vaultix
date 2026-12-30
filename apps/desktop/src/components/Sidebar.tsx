@@ -45,6 +45,10 @@ interface SidebarProps {
   onCheckForUpdates: () => void;
 }
 
+function focusOnMount(node: HTMLInputElement | null) {
+  node?.focus();
+}
+
 export function Sidebar({
   categories,
   templates,
@@ -210,7 +214,7 @@ export function Sidebar({
       <input
         key={key}
         className="text-input folder-create-input"
-        autoFocus
+        ref={focusOnMount}
         value={newGroupName}
         placeholder={t("Nombre de la carpeta")}
         onChange={(event) => setNewGroupName(event.target.value)}
@@ -333,7 +337,7 @@ export function Sidebar({
                   <input
                     key={tag}
                     className="text-input folder-create-input"
-                    autoFocus
+                    ref={focusOnMount}
                     value={newTagName}
                     placeholder={t("Nombre de la etiqueta")}
                     onChange={(event) => setNewTagName(event.target.value)}
