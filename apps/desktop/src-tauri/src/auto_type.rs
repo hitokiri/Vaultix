@@ -223,7 +223,7 @@ mod windows {
         Ok(())
     }
 
-    unsafe fn send(vk: u16, flags: u32) {
+    fn send(vk: u16, flags: u32) {
         let input = Input {
             kind: INPUT_KEYBOARD,
             union: InputUnion {
@@ -270,7 +270,7 @@ mod macos {
         Ok(())
     }
 
-    unsafe fn press(keycode: u16) {
+    fn press(keycode: u16) {
         unsafe {
             let down = CGEventCreateKeyboardEvent(std::ptr::null(), keycode, true);
             CGEventPost(K_CG_SESSION_EVENT_TAP, down);
@@ -281,7 +281,7 @@ mod macos {
         }
     }
 
-    unsafe fn type_text(text: &str) {
+    fn type_text(text: &str) {
         let units: Vec<u16> = text.encode_utf16().collect();
         unsafe {
             let down = CGEventCreateKeyboardEvent(std::ptr::null(), 0, true);
