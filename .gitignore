@@ -14,3 +14,4 @@ sonar-project.properties
 
 # Instaladores generados por npm run package:linux / package:mac / package:win
 instaladores/
+test-results/
