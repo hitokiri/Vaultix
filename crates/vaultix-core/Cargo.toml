@@ -15,7 +15,7 @@ serde_json = "1"
 aes-gcm = "0.10"
 hkdf = "0.12"
 sha2 = "0.10"
-base64 = "0.22"
+base64 = "0.23"
 getrandom = "0.2"
 
 [dev-dependencies]
